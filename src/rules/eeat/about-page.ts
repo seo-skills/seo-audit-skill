@@ -9,6 +9,7 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isVisitorUrl } from '../visitor-url.js';
 import { siteName } from '../../shared/site-name.js';
 import { foldAccents, foldHref } from './fold-accents.js';
+import { missingLink, soughtPage } from './missing-link.js';
 
 /**
  * About page detection patterns
@@ -22,7 +23,8 @@ const ABOUT_PATTERNS = {
     /^about\s+the\s+(?:university|college|school|institute|institution|museum|library|foundation|association|organi[sz]ation|agency|firm)$/i,
     /^about\s+this\s+(?:blog|site|website)$/i,
     /^who\s+we\s+are$/i,
-    /^our\s+(story|mission|team|company)$/i,
+    /^our\s+(story|history|mission|vision|team|company)$/i,
+    /^(?:our\s+)?(?:mission|vision)\s*(?:&|and|,)\s*(?:our\s+)?(?:mission|vision|values)$/i,
     /^meet\s+the\s+team$/i,
     ...everyLanguage(ABOUT_LINK_TEXT),
   ],
@@ -87,6 +89,12 @@ function namesThisSite(context: AuditContext, text: string, href = ''): boolean 
   if (sameInAddress && names.some((name) => (own === '' ? name.length > 2 : name === own.split(' ')[0]) && host.startsWith(name))) return true;
   return names.some((name) => name === own || name === own.replace(KIND_OF_OWNER, '') || name.replace(/ /g, '') === host);
 }
+
+const ABOUT = soughtPage({
+  what: 'about page',
+  named: (text, href) => readsAs(text, ABOUT_PATTERNS.linkText) || ABOUT_PATTERNS.urlPaths.some((pattern) => pattern.test(foldHref(href).replace(/[?#].*$/, ''))),
+  near: /^(?:(?:learn|read|find\s+out|all|more)\s+)*about(?:\s+(?:us|me|this\s+(?:site|website|blog|project)|(?:the\s+|our\s+)?(?:organi[sz]ation|company|team|site|project|author|foundation|museum|university|agency|institute|group)))?$|(?<!\p{L})(?:who\s+we\s+are|our\s+(?:story|history|mission|vision|values|company|team)|company\s+(?:profile|overview|history|info\p{L}*)|corporate\s+(?:profile|information)|(?:mission|vision)(?:\s*(?:and|&|,)\s*(?:mission|vision))?$|hakk[ıi]m[ıi]zda|(?:kurum|s[ıi]rket|f[ıi]rma|vak[ıi]f|dernek|beled[ıi]ye|okul|un[ıi]vers[ıi]te)\p{L}*\s+hakk[ıi]nda|b[ıi]z\s+k[ıi]m[ıi]z|k[ıi]m[ıi]z|(?<!\p{L}\s*)kurumsal(?:\s+(?:yap\p{L}*|k[ıi]ml[ıi]k|prof[ıi]l|b[ıi]lg[ıi]\p{L}*))?$|tar[ıi]hce\p{L}*|(?:m[ıi]syon|v[ıi]zyon)\p{L}*|h[ıi]kayem[ıi]z|(?:uber|ueber)\s+(?:uns|mich|das\s+unternehmen)|wer\s+wir\s+sind|unternehmen$|a\s+propos(?:\s+de\s+(?:nous|l['’]\p{L}+))?$|qui\s+sommes|notre\s+(?:histoire|entreprise|mission|equipe)|l['’]entreprise|sobre\s+(?:nosotros|nos|mi|la\s+empresa|a\s+empresa)|qu[ie]+nes\s+somos|quem\s+somos|nuestra\s+(?:historia|empresa|mision)|nossa\s+historia|la\s+empresa|chi\s+(?:siamo|sono)|la\s+nostra\s+storia|azienda$|over\s+(?:ons|mij)|wie\s+(?:zijn\s+we|we\s+zijn)|om\s+oss|tentang(?:\s+kami)?|rolunk|haqq[ıi]m[ıi]zda|derbare\s+me)(?!\p{L})/iu,
+});
 
 /**
  * Checks for an about/company page
@@ -190,14 +198,19 @@ export const aboutPageRule = defineRule({
       );
     }
 
+    const missing = missingLink(context, ABOUT);
+    if (missing.settled) {
+      return notMeasured('eeat-about-page', missing.message, undefined, 'not-applicable');
+    }
     return {
       ruleId: 'eeat-about-page',
       status: 'warn',
       score: 50,
-      message: 'No about page link found - important for trust and E-E-A-T',
+      message: missing.message,
       details: {
         hasAboutPage: false,
-        recommendation: 'Link your "About" page from this page, in the navigation or the footer; if the site has none, add one that explains who you are',
+        ...missing.details,
+        recommendation: 'Link the page that says who you are from this page, in the navigation or the footer, by a name such as "About"; if the site has none, add one',
       },
     };
   },

@@ -96,7 +96,7 @@ describe('schema-article-missing', () => {
   });
 
   it('still reports a post that only mentions one', async () => {
-    expect((await run('schema-article-missing', doc({ '@type': 'WebPage', mentions: { '@type': 'Recipe', name: 'Apple pie' } }), url)).status).toBe('warn');
+    expect((await run('schema-article-missing', '<meta property="og:type" content="article"><meta property="article:published_time" content="2026-01-02">' + doc({ '@type': 'WebPage', mentions: { '@type': 'Recipe', name: 'Apple pie' } }), url)).status).toBe('warn');
   });
 });
 

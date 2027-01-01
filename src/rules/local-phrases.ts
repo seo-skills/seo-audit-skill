@@ -39,6 +39,9 @@ export const ABOUT_LINK_TEXT: LinkText = {
     /^b(?:i|ı)z\s+k(?:i|ı)m(?:i|ı)z\s*\??$/i,
     /^b(?:i|ı)z(?:i|ı)\s+tan(?:ı|i)(?:y(?:ı|i)n)?$/i,
     /^(?:b(?:i|ı)z(?:i|ı)m\s+)?h(?:i|ı)k(?:a|â)yem(?:i|ı)z$/i,
+    // What a body writes in place of one page about itself: what it wants to be, and how it came to be
+    /^(?:v(?:i|ı)zyon|m(?:i|ı)syon)(?:umuz)?(?:\s*(?:ve|&|[-/,])\s*(?:v(?:i|ı)zyon|m(?:i|ı)syon)(?:umuz)?)?$/i,
+    /^tar(?:i|ı)h(?:ç|c)e(?:m(?:i|ı)z)?$/i,
     // "About the company", said of a town hall, a foundation or a school
     /^(?:beled(?:i|ı)ye|kurum|(?:ş|s)(?:i|ı)rket|vak(?:ı|i)f|dernek|okul|(?:ü|u)n(?:i|ı)vers(?:i|ı)te)(?:m(?:i|ı|u|ü)z)?\s+hakk(?:ı|i)nda$/i,
     // Who publishes a newspaper or a magazine
@@ -177,16 +180,19 @@ export const COOKIE_SETTINGS_TEXT: LinkText = {
 /** Text of a link to the terms of service, matched like {@link PRIVACY_LINK_TEXT} */
 export const TERMS_LINK_TEXT: LinkText = {
   // One link for both texts ("Privacy & terms") names the terms second
-  de: [/nutzungsbedingungen/i, /datenschutz\s*(?:&|und)\s*(?:agb|bedingungen)\b/i],
-  fr: [/conditions\s*d'utilisation/i, /confidentialite\s*(?:&|et)\s*conditions/i],
-  es: [/terminos\s*(y\s*condiciones|de\s*servicio)/i, /privacidad\s*(?:&|y)\s*(?:terminos|condiciones)/i],
-  it: [/termini\s*(di\s*servizio|e\s*condizioni)/i, /privacy\s*(?:&|e)\s*(?:termini|condizioni)/i],
-  pt: [/termos\s*(de\s*(servico|uso)|e\s*condicoes)/i, /privacidade\s*(?:&|e)\s*(?:termos|condicoes)/i],
+  de: [/nutzungsbedingungen/i, /(?<!\p{L})agb(?!\p{L})|allgemeine\s*geschaftsbedingungen/iu, /datenschutz\s*(?:&|und)\s*(?:agb|bedingungen)\b/i],
+  fr: [/conditions\s*(?:d['’]\s*utilisation|generales)/i, /confidentialite\s*(?:&|et)\s*conditions/i],
+  es: [/terminos\s*(y\s*condiciones|de\s*servicio)/i, /condiciones\s*(?:del?\s*(?:servicio|uso)|generales)/i, /privacidad\s*(?:&|y)\s*(?:terminos|condiciones)/i],
+  it: [/termini\s*(di\s*servizio|e\s*condizioni)/i, /condizioni\s*(?:d['’]\s*uso|di\s*(?:servizio|utilizzo)|generali)/i, /privacy\s*(?:&|e)\s*(?:termini|condizioni)/i],
+  pt: [/termos\s*(de\s*(servico|uso)|e\s*condicoes)/i, /condicoes\s*(?:de\s*(?:uso|servico)|gerais)/i, /privacidade\s*(?:&|e)\s*(?:termos|condicoes)/i],
   nl: [/algemene\s*voorwaarden/i, /gebruiksvoorwaarden/i, /privacy\s*(?:&|en)\s*voorwaarden/i],
   tr: [
     /kullan[ıi]m\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
     /hizmet\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
     /uyelik\s*sozlesmesi/i,
+    // "The contracts": a shop's terms and its notices on one page
+    /^\s*sozlesmeler(?:imiz)?\s*$/i,
+    /\bsozlesme(?:ler)?\s*(?:ve|&)\s*kosul(?:lar)?\b/i,
   ],
 };
 

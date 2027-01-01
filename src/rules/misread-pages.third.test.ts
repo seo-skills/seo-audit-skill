@@ -36,7 +36,7 @@ describe('a link to the contact page', () => {
 
 describe('a footer link to the legal policies', () => {
   it('may lead to the privacy policy', async () => {
-    const missing = 'No privacy policy link found';
+    const missing = 'has a name this check knows for a privacy policy';
     expect((await judge(privacyPolicyRule, '<footer><a href="/legal">Legal policies</a></footer>')).message).not.toContain(missing);
     expect((await judge(privacyPolicyRule, '<footer><a href="/jobs">Jobs</a></footer>')).message).toContain(missing);
   });
@@ -70,7 +70,7 @@ describe('dates of the entries of a list', () => {
 describe('a link of the site to its own address in another country', () => {
   it('is no affiliate link', async () => {
     expect(await status(affiliateDisclosureRule, '<a href="https://www.example.org.uk/give?ref=cta-join">Join</a>')).not.toBe('warn');
-    expect((await judge(affiliateDisclosureRule, '<a href="https://shop.test/give?ref=cta-join">Join</a>')).message).toContain('without disclosure');
+    expect((await judge(affiliateDisclosureRule, '<a href="https://shop.test/give?aff=cta-join">Join</a>')).message).toContain('without disclosure');
   });
 });
 

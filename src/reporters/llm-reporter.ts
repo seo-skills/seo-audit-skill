@@ -22,7 +22,7 @@ import { advisoryFindings, ruleTallies } from '../scoring/rule-tally.js';
 import { collectFindings, type Finding, type Wording } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
-import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
+import { PARTIAL_SCORE, WAITING_NOTE, interruptedLine, waitingPages } from './interrupted.js';
 import { brokenExternalSection } from './external-links-section.js';
 import type { LinkScoreSummary, StoredResources } from '../types.js';
 import { customResults, customSearchRows } from './custom-section.js';
@@ -641,6 +641,13 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
   if (skipped.length > 0) {
     const note = result.interrupted!.skippedRulesNote;
     lines.push(`${t1}<did-not-run${note ? ` note="${escapeXml(note)}"` : ''}>${idList(skipped, nl)}</did-not-run>${nl}`);
+  }
+
+  const waiting = result.interrupted?.waitingRules ?? [];
+  if (waiting.length > 0) {
+    lines.push(`${t1}<waiting note="${escapeXml(WAITING_NOTE)}">${nl}`);
+    for (const { ruleId } of waiting) lines.push(`${t2}<rule id="${escapeXml(ruleId)}">${waitingPages(result, ruleId)}</rule>${nl}`);
+    lines.push(`${t1}</waiting>${nl}`);
   }
 
   if (passed.length > 0) {

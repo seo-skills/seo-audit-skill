@@ -3,7 +3,8 @@ import { isTag, type AnyNode } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { GIVES_EXAMPLE } from './utils/example-words.js';
-import { bodyText, collectVisibleText } from './utils/visible-text.js';
+import { isNamedInTitle } from './utils/others-words.js';
+import { bodyText, collectOwnText } from './utils/visible-text.js';
 
 /** A letter or digit of a script that puts spaces between words; Chinese or Japanese has none before a bold word */
 const WORD = String.raw`(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])[\p{L}\p{N}]`;
@@ -82,7 +83,8 @@ const SAMPLE_LIMIT = 3;
  * Rule: Unrendered Markdown in visible text
  *
  * A CMS that prints a Markdown field as text leaves **bold** and
- * [label](url) on the page. Text inside code and pre is ignored.
+ * [label](url) on the page. Text inside code and pre, readers' comments and
+ * quotations are not read.
  */
 export const unrenderedMarkupRule = defineRule({
   id: 'content-unrendered-markup',
@@ -91,9 +93,13 @@ export const unrenderedMarkupRule = defineRule({
   category: 'content',
   weight: 6,
   run: (context: AuditContext) => {
+    if (isNamedInTitle(context.$, MARKUP_LANGUAGE)) {
+      return pass('content-unrendered-markup', 'The page is about a markup language, so the marks it shows are examples', { samples: [] });
+    }
+
     const samples: string[] = [];
 
-    const found = collectVisibleText(context.$).filter((chunk) => markdownIn(chunk) !== undefined);
+    const found = collectOwnText(context.$).filter((chunk) => markdownIn(chunk) !== undefined);
     const examples = found.length > 0 ? shownExamples(context.$) : new Set<string>();
     for (const chunk of found) {
       const match = markdownIn(chunk);
@@ -112,7 +118,7 @@ export const unrenderedMarkupRule = defineRule({
 
     return warn(
       'content-unrendered-markup',
-      `Visible text contains unrendered Markdown: ${samples.join('; ')}`,
+      `Visible text contains Markdown: ${samples.join('; ')}. Unless the page shows it as an example, it was printed and not rendered`,
       {
         samples,
         recommendation:

@@ -9,6 +9,7 @@ import { agentLine } from '../fix-brief.js';
 import { brokenExternalSection, unverifiedExternalSection } from '../external-links-section.js';
 import { customResults, customSearchRows } from '../custom-section.js';
 import { WHERE_COMMANDS_WORK, nextSteps } from '../next-steps.js';
+import { WAITING_NOTE, WAITING_TITLE, waitingPages } from '../interrupted.js';
 import { notMeasuredGroups } from '../not-measured.js';
 import { getRuleById } from '../../rules/registry.js';
 import type { AggregatedIssue } from './issues.js';
@@ -187,6 +188,16 @@ export function renderCrawlBlockers(result: AuditResult): string {
   if (blockers.length === 0) return '';
   const items = blockers.map(({ ruleId, message, effect, fix }) => `<li><strong>${escapeHtml(message)}</strong> <span class="rule-id">${escapeHtml(ruleId)}</span><br>${escapeHtml(effect)}. ${escapeHtml(fix)}.</li>`).join('');
   return `<div class="blockers" id="crawl-blockers"><h2 class="block-title">Crawling and indexing blockers</h2><p class="block-note">${BLOCKERS_NOTE}</p><ul>${items}</ul></div>`;
+}
+
+/** The checks that answered for a part of an interrupted crawl's pages; empty when there are none */
+export function renderWaiting(result: AuditResult): string {
+  const waiting = result.interrupted?.waitingRules ?? [];
+  if (waiting.length === 0) return '';
+  const rows = waiting
+    .map(({ ruleId }) => `<tr class="issue-row"><td>${escapeHtml(getRuleById(ruleId)?.name ?? ruleId)}</td><td><span class="rule-id">${escapeHtml(ruleId)}</span></td><td>${waitingPages(result, ruleId)}</td></tr>`)
+    .join('');
+  return closedRow('waiting', 'Waiting', `${WAITING_TITLE}: ${waiting.length} check${waiting.length === 1 ? '' : 's'}`, `<p>${WAITING_NOTE}</p>${table(['Check', 'Id', 'Pages'], rows)}`);
 }
 
 /** The checks an interrupted crawl never got to; empty for a run that reached its end */

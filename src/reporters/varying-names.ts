@@ -54,6 +54,8 @@ const NAMES: Readonly<Record<string, RegExp>> = {
   'perf-lazy-above-fold': /(?<=the LCP element, ).+(?=, does not\))|(?<=^The LCP element \().+(?=\) (?:has|loads) )|(?<=^The image )\S+/,
   'perf-lcp-hints': /(?<=^The LCP image \S+ \().+(?=\) (?:is|has) )|(?<=^The page preloads )\S+/,
   'perf-lcp-subparts': /(?<= \(LCP element: ).+(?=\)$)/,
+  'eeat-author-expertise': /(?<=^The page names ).+(?= as its author )/,
+  'eeat-terms-of-service': /(?<=; the page shows ).+(?=, so visitors )/,
   'mobile-horizontal-scroll': /(?<= past the edge at ).+$/,
   'mobile-font-size': /(?<=, such as ).+$/,
   'schema-entity-split': /(?<= than one @id: ).+$/,
@@ -78,6 +80,9 @@ const NOT_LOOKED_AT: Readonly<Record<string, RegExp>> = {
   'perf-asset-cache-policy': /; \d+ sent with no-cache.+$/,
 };
 
+/** The link of the page that comes closest to one a rule did not find, where there is any: `eeat/missing-link.ts` */
+const CLOSEST_LINK = /; the closest is ".+" \(.+?\)(?=\. |; the page shows |$)/;
+
 /** Which element axe met first, after the axe rule that failed on it */
 const AXE_ELEMENT = /(?<=\(\d+ elements?, first ).+?(?=\)(?:;|$))/g;
 
@@ -85,7 +90,7 @@ const AXE_ELEMENT = /(?<=\(\d+ elements?, first ).+?(?=\)(?:;|$))/g;
 export function withoutNames(ruleId: string, message: string): string {
   const names = ruleId.startsWith('a11y-axe-') ? AXE_ELEMENT : NAMES[ruleId];
   const aside = NOT_LOOKED_AT[ruleId];
-  const said = aside ? message.replace(aside, '') : message;
+  const said = (aside ? message.replace(aside, '') : message).replace(CLOSEST_LINK, '');
   return (names ? said.replace(names, '…') : said).replace(ADDRESS, '…').replace(ADDRESS_LIST, '…');
 }
 

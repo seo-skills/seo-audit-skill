@@ -3,7 +3,9 @@ import { SHARES } from '../share-links.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isArticlePage, isDocumentationUrl, isHelpUrl, isHomepageUrl } from '../content/page-kind.js';
+import { isCertainArticle } from '../content/certain-article.js';
+import { isDocumentationUrl, isHelpUrl } from '../content/page-kind.js';
+import { isAnnouncement } from './editorial-policy.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 import { inMainContent, isLinkIndex } from '../content/utils/text-extractor.js';
 import { counted } from '../count.js';
@@ -245,7 +247,9 @@ export const citationsRule = defineRule({
 
     const pageUrl = finalUrlOf(context);
     const unknown = otherOrg.size + documentation.size;
-    if (unknown > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
+    // Documentation is the source itself, and so is a company on its own news
+    const isAsked = isCertainArticle($, pageUrl) && !isLinkIndex($) && !isDocumentationUrl(pageUrl) && !isAnnouncement(pageUrl);
+    if (unknown > 0 && isAsked) {
       const linked = [
         ...(otherOrg.size > 0 ? [`${counted(otherOrg.size, '.org site')}, such as ${[...otherOrg][0]}`] : []),
         ...(documentation.size > 0 ? [`the documentation at ${[...documentation][0]}${documentation.size > 1 ? ` and ${documentation.size - 1} more` : ''}`] : []),
@@ -264,7 +268,7 @@ export const citationsRule = defineRule({
         'could-not-verify'
       );
     }
-    if (externalLinkCount > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
+    if (externalLinkCount > 0 && isAsked) {
       if (isHelpUrl(pageUrl)) {
         return notMeasured('eeat-citations', 'A page of a help center explains the product itself, so it needs no outside source', { citationCount: 0, externalLinkCount, hasCitationMarkup, hasReferencesSection }, 'not-applicable');
       }

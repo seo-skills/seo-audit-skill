@@ -30,7 +30,7 @@ const SERVED = `
   core-h1-present core-h1-single core-title-length core-title-present core-viewport-present crawl-pagination-broken crawl-pagination-canonical
   crawl-pagination-loop crawl-pagination-noindex crawl-pagination-orphaned crawl-pagination-sequence crawl-schema-noindex-conflict
   eeat-affiliate-disclosure eeat-author-byline eeat-author-expertise eeat-citations eeat-disclaimers eeat-editorial-policy eeat-geo-meta
-  eeat-physical-address eeat-terms-of-service eeat-trust-signals eeat-ymyl-detection geo-schema-drift htmlval-base-url htmlval-body-structure
+  eeat-physical-address eeat-trust-signals eeat-ymyl-detection geo-schema-drift htmlval-base-url htmlval-body-structure
   htmlval-invalid-head htmlval-lorem-ipsum htmlval-missing-doctype htmlval-multiple-descriptions htmlval-multiple-heads htmlval-multiple-titles
   htmlval-noscript-in-head htmlval-size-limit htmlval-title-outside-head i18n-hreflang-conflicting i18n-hreflang-region i18n-hreflang-relative-url
   i18n-hreflang-to-noindex i18n-hreflang-to-non-canonical i18n-hreflang-x-default i18n-lang-attribute images-alt-length images-alt-present
@@ -52,7 +52,7 @@ const SERVED = `
 
 /** Read the DOM a browser made of it too, where the audit rendered the page */
 const RENDERED = `
-  a11y-button-name content-placeholder-text content-word-count eeat-about-page eeat-contact-page eeat-privacy-policy geo-content-structure
+  a11y-button-name content-placeholder-text content-word-count eeat-about-page eeat-contact-page eeat-privacy-policy eeat-terms-of-service geo-content-structure
   geo-semantic-html js-canonical-mismatch js-description-modified js-h1-modified js-noindex-mismatch js-rendered-canonical js-rendered-content
   js-rendered-description js-rendered-h1 js-rendered-links js-rendered-title js-ssr-check js-title-modified links-broken-fragment links-dead-end-pages
   links-internal-present perf-dom-size schema-article schema-review technical-consent-mode technical-duplicate-ga technical-duplicate-gtm

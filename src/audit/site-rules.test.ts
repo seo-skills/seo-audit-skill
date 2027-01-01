@@ -116,20 +116,26 @@ describe('the rules that wait for the crawl to end', () => {
     expect(await waiting(300, { ttfb: 300, fcp: 5000, lcp: 5000 })).toEqual([]);
   });
 
-  it('has a copy and a footer with one legal page wait, and no other page', async () => {
-    const waiting = async (canonical: string, footer: string) => {
+  it('has a copy, a missing link and a missing description wait, and no other page', async () => {
+    const LINKS = '<a href="/about">About us</a><a href="/contact">Contact</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a>';
+    const ARTICLE = '<script type="application/ld+json">{"@type":"BlogPosting","headline":"Lamps"}</script>';
+    const waiting = async (canonical: string, footer: string, head = `<meta name="description" content="${'Lamps shine. Buy lamps, sell lamps, clean lamps daily. '.repeat(9)}">`) => {
       const words = 'Lamps shine. Buy lamps, sell lamps, clean lamps daily. ';
-      const html = `<html lang="en"><head><title>${words.repeat(3)}</title><meta name="description" content="${words.repeat(9)}"><link rel="canonical" href="${canonical}"></head>
+      const html = `<html lang="en"><head><title>${words.repeat(3)}</title>${head}<link rel="canonical" href="${canonical}"></head>
 <body><div><h1>Lamps</h1><p>${words.repeat(30)}</p><button class="add-to-cart">Add to cart</button></div><footer>${footer}</footer></body></html>`;
       const found: string[] = [];
       for (const id of SITE_ON_SOME_PAGES) if (await reachesForSite(getRuleById(id)!, contextOf('https://example.com/blog/lamps/short', html))) found.push(id);
       return found.sort();
     };
     const all = [...SITE_ON_SOME_PAGES].sort();
-    const legal = all.filter((id) => id.startsWith('eeat-'));
-    expect(await waiting('https://example.com/blog/lamps/short', '<a href="/contact">Contact</a>')).toEqual([]);
-    expect(await waiting('https://example.com/all-lamps', '<a href="/contact">Contact</a>')).toEqual(all.filter((id) => !legal.includes(id)));
-    expect(await waiting('https://example.com/blog/lamps/short', '<a href="/legal">Legal notice</a>')).toEqual(legal);
+    const links = all.filter((id) => id.startsWith('eeat-') && id !== 'eeat-editorial-policy');
+    const own = 'https://example.com/blog/lamps/short';
+    expect(await waiting(own, LINKS)).toEqual([]);
+    expect(await waiting('https://example.com/all-lamps', LINKS)).toEqual(all.filter((id) => !id.startsWith('eeat-') && id !== 'core-description-present'));
+    expect(await waiting('https://example.com/all-lamps', LINKS, '')).toContain('core-description-present');
+    expect(await waiting(own, LINKS, '')).toEqual([]);
+    expect(await waiting(own, '<a href="/legal">Legal notice</a>')).toEqual(links);
+    expect(await waiting(own, LINKS, ARTICLE)).toEqual(['eeat-editorial-policy']);
     expect([...SITE_ON_SOME_PAGES].filter((id) => SITE_RULES.has(id)), 'these wait on every page').toEqual([]);
   });
 

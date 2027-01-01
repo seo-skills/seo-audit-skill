@@ -6,7 +6,8 @@ import { isDocumentationUrl } from './page-kind.js';
 import { GIVES_EXAMPLE } from './utils/example-words.js';
 import { UNDRAWN } from './utils/text-extractor.js';
 import { inCodeBoxes } from './utils/code-boxes.js';
-import { collectVisibleText } from './utils/visible-text.js';
+import { isNamedInTitle } from './utils/others-words.js';
+import { collectOwnText } from './utils/visible-text.js';
 
 /** Template syntax that only makes sense before render. */
 const TEMPLATE = [/\{\{[^{}]{1,80}\}\}/, /\{%[^%]{1,80}%\}/, /<%[\s\S]{1,80}%>/, /\[object Object\]/];
@@ -37,9 +38,6 @@ const QUOTED_OBJECT = /["'“‘«„`]\[object Object\]["'”’»“`]/;
 const QUOTED_SYNTAX = /["“«„‘'`]\s*(?:\{\{[^{}]{1,80}\}\}\s*)+["”»“’'`]/;
 /** A program shown in boxes that are no `<pre>`: `await api.payouts.create({ account: '{{ID}}' })` */
 const IS_PROGRAM = /\bawait [\w.]+\(|\b(?:const|let|var) \w+ = /;
-/** An address with a part to fill in: `https://example.com/apps/{{app_id}}` */
-const ADDRESS_PATTERN = /https?:\/\/[^\s{}[\]]*(?:\{\{[^{}]{1,80}\}\}[^\s{}[\]]*)+/g;
-
 /** A paragraph and the like: a sentence with bold or coloured parts is several text nodes in one of these */
 const BLOCK = 'p, li, dd, dt, td, th, h1, h2, h3, h4, h5, h6, blockquote, figcaption, label, button, div, section, article, main, body';
 const OWN_SYNTAX = /\{\{.*?\}\}|\{%.*?%\}|<%.*?%>/gs;
@@ -102,7 +100,9 @@ const SAMPLE_LIMIT = 3;
  *
  * Lorem ipsum is `htmlval-lorem-ipsum`. This rule catches the other things
  * that ship when a template did not render: mustache, Liquid, ERB, a
- * stringified object, and TODO/FIXME notes in visible text.
+ * stringified object, and TODO/FIXME notes in visible text. Code, quotations and
+ * readers' comments are not read, and documentation and a page whose title names
+ * templates show the syntax on purpose.
  */
 export const placeholderTextRule = defineRule({
   id: 'content-placeholder-text',
@@ -119,24 +119,24 @@ export const placeholderTextRule = defineRule({
     // What a cloak hides in the source is on the page once a script has run, filled in or not
     const { $, rendered$ } = context;
     const pages = rendered$ && $(UNDRAWN).text().includes('{{') ? [$, rendered$] : [$];
-    const chunks = pages.flatMap((page) => collectVisibleText(page));
+    const chunks = pages.flatMap((page) => collectOwnText(page));
     const shown = new Set(chunks.some((chunk) => templateIn(chunk)) ? pages.flatMap((page) => [...shownExamples(page)]) : []);
     const documentation = isDocumentationUrl(context.url);
-    /** Documentation writes the form of an address this way */
-    const isAddressPattern = (chunk: string): boolean => documentation && templateIn(chunk.replace(ADDRESS_PATTERN, ' ')) === undefined;
+    const isAbout = isNamedInTitle($, NAMES_SYNTAX);
     for (const text of chunks) {
       const chunk = text.replace(SLIDER_COUNT, ' ');
       const template = templateIn(chunk);
-      const list = shown.has(text) || isAddressPattern(chunk) ? examples : templates;
+      const list = documentation || isAbout || shown.has(text) ? examples : templates;
       if (template && list.length < SAMPLE_LIMIT) list.push(template);
       const note = chunk.match(NOTE)?.[0];
-      if (note && !SHOWN_NOTE.test(chunk) && notes.length < SAMPLE_LIMIT) notes.push(chunk.replace(/\s+/g, ' ').trim().slice(0, 80));
+      // Nobody writes "TODO: say how" in a manual as an example
+      if (note && !isAbout && !SHOWN_NOTE.test(chunk) && notes.length < SAMPLE_LIMIT) notes.push(chunk.replace(/\s+/g, ' ').trim().slice(0, 80));
     }
 
     if (templates.length > 0) {
       return fail(
         'content-placeholder-text',
-        `Visible text contains unrendered template syntax: ${templates.join('; ')}`,
+        `Visible text contains template syntax: ${templates.join('; ')}. Unless the page shows it as an example, a template was not rendered`,
         {
           templates,
           notes,

@@ -17,6 +17,11 @@ function isSchemaOrgType($: CheerioAPI, el: Element): boolean {
   );
 }
 
+/** Whether the page has a JSON-LD script, or with `within`, one of those scripts writes of one: a framework keeps what it is to put in the head in its own data */
+function namesJsonLd($: CheerioAPI, within: string): boolean {
+  return within === '' ? $('script[type="application/ld+json"]').length > 0 : $(within).toArray().some((el) => /application\/ld\+json|application\\?\/ld\\u002[bB]json/.test($(el).text()));
+}
+
 /**
  * Rule: Check JSON-LD or microdata structured data exists
  */
@@ -48,6 +53,11 @@ export const structuredDataPresentRule = defineRule({
       const hidden = whyNotInSearch(context);
       if (hidden) {
         return notMeasured('schema-present', `No structured data, and ${hidden}, so no search result could show any`, { jsonLdCount: 0, microdataCount: 0, rdfaCount: 0 }, 'not-applicable');
+      }
+      if (namesJsonLd($, 'script:not([type*="ld+json"])')) {
+        return context.rendered$ && namesJsonLd(context.rendered$, '')
+          ? pass('schema-present', 'A script of the page adds JSON-LD; the HTML as it is served holds none', { jsonLdCount: context.rendered$('script[type="application/ld+json"]').length, microdataCount: 0, rdfaCount: 0, formats: ['JSON-LD'] })
+          : notMeasured('schema-present', 'The HTML holds no structured data, and a script of the page names JSON-LD, which it may add; audit it with rendering to see', { jsonLdCount: 0, microdataCount: 0, rdfaCount: 0 }, context.rendered$ ? 'could-not-verify' : 'needs-render');
       }
       return fail(
         'schema-present',

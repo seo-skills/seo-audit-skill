@@ -5,7 +5,7 @@ import { isBotProtection } from '../../pages/bot-protection.js';
 import { isVisitorUrl } from '../visitor-url.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { awaitsScript, forwardsTo } from '../content/utils/unread-page.js';
-import { readsAsArticle } from '../content/page-kind.js';
+import { isCertainArticle } from '../content/certain-article.js';
 import { whyNotInSearch } from '../../pages/shown-instead.js';
 
 /**
@@ -34,6 +34,10 @@ const SEMANTIC_ELEMENTS = [
  */
 const RECOMMENDED_ELEMENTS = ['main', 'article', 'header', 'footer', 'nav'];
 
+/** Only what the page lacks: advice to add an element it has is wrong */
+const addMissing = (missing: readonly string[]): string =>
+  `Add ${missing.map((name) => `<${name}>`).join(', ')} around the part of the page each is for, so that screen readers and other programs can tell the parts apart`;
+
 /**
  * Rule: Semantic HTML for AI/GEO Readiness
  *
@@ -44,7 +48,7 @@ const RECOMMENDED_ELEMENTS = ['main', 'article', 'header', 'footer', 'nav'];
  *
  * Scoring:
  * - 5+ distinct semantic elements: pass
- * - 3-4 distinct semantic elements: warn
+ * - 3-4 distinct semantic elements: warn, or pass when no recommended one is missing
  * - 0-2 distinct semantic elements: fail
  */
 export const semanticHtmlRule = defineRule({
@@ -80,7 +84,7 @@ export const semanticHtmlRule = defineRule({
     // Determine which recommended elements are missing
     for (const element of RECOMMENDED_ELEMENTS) {
       // A landing page or a list has no article to mark up
-      if (found.includes(element) || (element === 'article' && !readsAsArticle($, finalUrlOf(context)))) continue;
+      if (found.includes(element) || (element === 'article' && !isCertainArticle($, finalUrlOf(context)))) continue;
       missing.push(element);
     }
 
@@ -102,6 +106,10 @@ export const semanticHtmlRule = defineRule({
       );
     }
 
+    if (distinctCount >= 3 && missing.length === 0) {
+      return pass('geo-semantic-html', `The page has every semantic element it needs (${found.join(', ')})`, details);
+    }
+
     if (isVisitorUrl(finalUrlOf(context))) {
       return notMeasured('geo-semantic-html', "Not judged: a visitor's own page, such as a sign-in or a basket, holds nothing for an AI system to read", details, 'not-applicable');
     }
@@ -118,18 +126,17 @@ export const semanticHtmlRule = defineRule({
     if (distinctCount >= 3) {
       return warn(
         'geo-semantic-html',
-        `Partial semantic structure (${distinctCount} distinct semantic elements), could improve by adding: ${missing.join(', ') || 'more semantic elements'}`,
-        details
+        `Partial semantic structure (${distinctCount} distinct semantic elements), could improve by adding: ${missing.join(', ')}`,
+        { ...details, recommendation: addMissing(missing) }
       );
     }
 
     return fail(
       'geo-semantic-html',
-      `Poor semantic HTML - AI systems struggle to parse content (only ${counted(distinctCount, 'semantic element')} found)`,
+      `The page has ${distinctCount === 0 ? 'no semantic element' : `only ${counted(distinctCount, 'semantic element')}`}, and no ${missing.map((name) => `<${name}>`).join(', ')}`,
       {
         ...details,
-        recommendation:
-          `Add semantic elements like <main>, ${missing.includes('article') ? '<article>, ' : ''}<header>, <footer>, and <nav> to help AI understand your content structure`,
+        recommendation: addMissing(missing),
       }
     );
   },

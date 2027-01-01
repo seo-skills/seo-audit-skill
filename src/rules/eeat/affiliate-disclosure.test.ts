@@ -32,11 +32,19 @@ describe('eeat-affiliate-disclosure: which links earn a commission', () => {
     'https://www.booking.com/hotel/x.html?aid=1190687',
     'https://bookshop.org/books/x?aid=572',
     'https://host.example/?aff=7',
-    'https://host.example/?ref=jane42',
   ])('counts %s', async (href) => {
     const result = await run(link(href));
     expect(result.status).toBe('warn');
     expect(result.message).toMatch(/^1 affiliate link/);
+  });
+
+  it('does not know what a "ref" parameter alone is for, and names the link', async () => {
+    const result = await run(link('https://host.example/?ref=jane42'));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { refLinks: ['https://host.example/?ref=jane42'] } });
+    expect(result.message).toContain('https://host.example/?ref=jane42');
+    // Beside an affiliate's link it is one more, and a mark of payment on the link itself settles it
+    expect((await run(link('https://host.example/?ref=jane42') + link('https://host.example/?aff=7'))).message).toMatch(/^2 affiliate links/);
+    expect((await run(link('https://host.example/?ref=jane42', 'rel="sponsored"'))).status).toBe('warn');
   });
 
   it('calls a link with rel="sponsored" alone sponsored, and does not ask to declare a commission', async () => {

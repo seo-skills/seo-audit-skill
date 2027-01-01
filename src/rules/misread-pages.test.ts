@@ -423,8 +423,9 @@ describe('an alt that names several products', () => {
 describe('a page on software for a field', () => {
   const text = '<p>Patients with depression ask about symptoms, treatment, medication, therapy, diagnosis and their doctor. </p>'.repeat(8);
   it('advises nobody on the field itself', async () => {
-    expect(await status(disclaimersRule, `<h1>Building a Mental Health Chatbot</h1>${text}`)).toBe('pass');
-    expect(await status(disclaimersRule, `<h1>Treatment of depression: symptoms and medication</h1>${text}`)).toBe('warn');
+    const medical = '<script type="application/ld+json">{"@type":"MedicalWebPage"}</script>';
+    expect(await status(disclaimersRule, `${medical}<h1>Building a Mental Health Chatbot</h1>${text}`)).toBe('pass');
+    expect(await status(disclaimersRule, `${medical}<h1>Treatment of depression: symptoms and medication</h1>${text}`)).toBe('warn');
   });
 });
 

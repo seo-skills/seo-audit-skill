@@ -85,14 +85,19 @@ function listsPosts($: CheerioAPI, el: Element): boolean {
   return $(el).find('h2 a[href], h3 a[href], h4 a[href], a[href] h2, a[href] h3, a[href] h4').length >= MANY_POSTS;
 }
 
+/** What stands in a byline's place and names who paid: "Sponsored by" */
+const NAMES_SPONSOR = /^\W*(?:(?:sponsored|presented|supported|powered)\s+by|brought\s+to\s+you\s+by|in\s+partnership\s+with|sponsors?)(?!\p{L})/iu;
+
 /**
  * Whether an element can name the page's author. The site's footer credits the
  * theme ("Built with Storefront", `rel="author"`), and a comment form asks for
  * the visitor's name (`comment-form-author`); a review is its customer's, and a
- * list of posts names no one, whatever its class (`author-more-posts`). An article's own footer is its own.
+ * list of posts names no one, whatever its class (`author-more-posts`). "Sponsored
+ * by" names no writer, in a `byline` too. An article's own footer is its own.
  */
 export function canNameAuthor($: CheerioAPI, el: Element): boolean {
   if ([el, ...$(el).parents('[class*="author"]').toArray()].some((box) => listsPosts($, box))) return false;
+  if (NAMES_SPONSOR.test($(el).text())) return false;
   if ($(el).closest(REPLIES).length > 0 || inCustomerReview($, el)) return false;
   const footer = $(el).closest('footer, [role="contentinfo"]');
   return footer.length === 0 || footer.closest('article').length > 0;

@@ -3,6 +3,7 @@ import { countedUnder, defineRule, notMeasured, pass, warn } from '../define-rul
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isNoindex } from '../../pages/indexability.js';
 import { whyNotInSearch } from '../../pages/shown-instead.js';
+import { showsArticle } from '../content/certain-article.js';
 import { addressesOf, isArticlePage, isDocumentationUrl } from '../content/page-kind.js';
 import { extractJsonLdScripts, extractTypedItems } from './utils.js';
 
@@ -40,23 +41,23 @@ const isStory = ($: AuditContext['$'], url: string): boolean =>
  * Rule: article without Article markup (advisory)
  *
  * Google reads the headline, the author and the dates of a post from Article
- * markup, and requires none of it. The page is taken for an article when its
- * URL is an entry of a blog, news, customer story or guide section, or when it states a publication
- * time in its Open Graph tags. A page of developer documentation is none, and
- * a recipe with Recipe markup needs no second type;
+ * markup, and requires none of it. What the markup would say, the page has to
+ * show in other ways, by more than one sign (`showsArticle`): an address under
+ * `/blog/` alone is a newsletter's sign-up form too. A page of developer
+ * documentation is none, and a recipe with Recipe markup needs no second type;
  * schema-article checks the markup itself.
  */
 export const structuredDataArticleMissingRule = defineRule({
   id: ID,
   name: 'Article Without Article Schema',
-  description: 'Reports a blog post, news article, customer story or guide that carries no Article, NewsArticle or BlogPosting markup',
+  description: 'Reports an article, by its Open Graph type, its date and its author, that carries no Article, NewsArticle or BlogPosting markup',
   category: 'schema',
   weight: 4,
   advisory: true,
   run: (context: AuditContext) => {
     const { $ } = context;
     const url = finalUrlOf(context);
-    if (!(isArticlePage($, url) || isStory($, url)) || isNoindex(context)) {
+    if (!(isArticlePage($, url) || isStory($, url) || showsArticle($, url)) || isNoindex(context)) {
       return notMeasured(ID, 'Not an article that search engines may show', undefined, 'not-applicable');
     }
 
@@ -80,7 +81,11 @@ export const structuredDataArticleMissingRule = defineRule({
     const hidden = whyNotInSearch(context);
     if (hidden) return notMeasured(ID, `No Article markup, and ${hidden}, so no search result shows this copy`, undefined, 'not-applicable');
 
-    return warn(ID, 'The page is an article and has no Article markup', {
+    if (!showsArticle($, url)) {
+      return notMeasured(ID, 'No Article markup, and nothing on the page says for certain that it is an article', undefined, 'not-applicable');
+    }
+
+    return warn(ID, 'The page shows a date or an author as an article does, and has no Article markup', {
       types: [...new Set(types)].slice(0, 10),
       recommendation: 'Add BlogPosting, NewsArticle or Article JSON-LD with headline, author, datePublished, dateModified and image.',
     });

@@ -40,7 +40,7 @@ import { ScoringModelNews } from '../components/ScoringModelNews.js';
 import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
-import { AdvisoryNote, DidNotRun, MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
+import { AdvisoryNote, DidNotRun, WaitingChecks, MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
 import { useAuditMenu } from '../components/shell/AuditShell.js';
 import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTrends.js';
 import { Menu } from '../components/Menu.js';
@@ -473,6 +473,7 @@ function Report() {
       <ClosedRows>
         <MeasurementGaps result={result} hint={hint} onShow={(reason) => showChecks({ checks: 'notmeasured', reason })} />
         <DidNotRun result={result} names={ruleMetadata} />
+        <WaitingChecks result={result} names={ruleMetadata} />
         <AdvisoryNote result={result} names={ruleMetadata} onShow={() => showChecks({ checks: 'advisory' })} onReveal={reveal} />
         {hasSiteSection(result) && (
           <ClosedRow id="site" title="Site" answer={siteAnswer(result)}>

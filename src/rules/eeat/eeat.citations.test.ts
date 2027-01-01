@@ -39,7 +39,7 @@ describe('eeat-citations (ISSUE-018)', () => {
 });
 
 describe('eeat-citations: links that are not the text\'s', () => {
-  const run = (html: string) => citationsRule.run(createTestContext(`<html><body>${html}</body></html>`, { url: 'https://example.com/blog/post' }));
+  const run = (html: string) => citationsRule.run(createTestContext(`<html><head><script type="application/ld+json">{"@type":"BlogPosting","headline":"A post"}</script></head><body>${html}</body></html>`, { url: 'https://example.com/blog/post' }));
 
   it.each([
     ['a button of a reading app', '<main><p>Text.</p><a href="https://share.flipboard.com/bookmarklet/popout?v=2&url=x">Flipboard</a></main>'],

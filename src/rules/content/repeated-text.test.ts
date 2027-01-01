@@ -42,20 +42,11 @@ it('does not answer "too simple" with "simplify", nor with harder words', async 
   expect(getFixSuggestion('content-reading-level')).toMatch(/Under 50.*over 80/);
 });
 
-it('counts the words of a link once when 40 links to different pages say them', async () => {
+it('does not read the same short words of 40 lines, linked or not', async () => {
   const stories = (text: (i: number) => string) => Array.from({ length: 40 }, (_, i) => text(i)).join('');
   expect(await stuffing(stories((i) => `<div><a href="/stories/${i}"><p>Read story</p></a></div>`))).toBe('pass');
   expect(await stuffing(stories((i) => `<p><a href="/stories/${i}">Read story</a></p>`))).toBe('pass');
-  // Counted once, not left out
-  expect((await keywords(stories((i) => `<p><a href="/stories/${i}">Read story</a></p>`))).details?.totalWords).toBe((await keywords('<p><a href="/stories/1">Read story</a></p>')).details?.totalWords);
-  // The same address each time, and the same words in no link, are written so
-  expect(await stuffing(stories(() => '<p><a href="/stories/1">Read story</a></p>'))).toBe('warn');
-  expect(await stuffing(stories(() => '<p>Read story</p>'))).toBe('warn');
-  // Two addresses are no list, and neither is one page written in many ways
-  expect(await stuffing(stories((i) => `<p><a href="/stories/${i % 2}">Read story</a></p>`))).toBe('warn');
-  for (const href of ['/stories#p', '#p', '/stories?utm_content=', 'javascript:open(']) {
-    expect(await stuffing(stories((i) => `<p><a href="${href}${i}">Read story</a></p>`)), href).toBe('warn');
-  }
+  expect(await stuffing(stories(() => '<p>Read story</p>'))).toBe('pass');
   // A sentence is no label, whatever it links to
   const sentences = await keywords(stories((i) => `<p>As our reader${i} from town${i} wrote last week: <a href="/stories/${i}">Boats for rent, cheap boats, fast boats and more boats in every harbour town</a>, and we agree.</p>`));
   expect(sentences).toMatchObject({ status: 'warn', message: expect.stringContaining('"boats" appears 160 times') });

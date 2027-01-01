@@ -64,7 +64,7 @@ const head = `<title>${long}</title><meta name="description" content="${long}">`
 describe('the rules that ask what a search result shows', () => {
   it.each([
     ['content-word-count', '<main><h1>Lamps</h1><p>Two lamps.</p></main>'],
-    ['schema-article-missing', '<main><h1>Lamps</h1><p>Two lamps.</p></main>'],
+    ['schema-article-missing', '<meta property="og:type" content="article"><meta property="article:published_time" content="2026-01-02"><main><h1>Lamps</h1><p>Two lamps.</p></main>'],
     ['schema-present', '<main><h1>Lamps</h1></main>'],
     ['schema-breadcrumb', '<main><h1>Lamps</h1></main>'],
     ['schema-breadcrumb', list],

@@ -91,8 +91,9 @@ describe('social-share-buttons', () => {
   });
 
   it('still reports a post without any', async () => {
+    const unshared = async (body: string) => (await shareButtonsRule.run(page('<meta property="og:type" content="article"><meta property="article:published_time" content="2026-01-02">', body))).status;
     for (const body of ['<div data-selector="shareholder-list"><a href="/a">A</a></div>', '<button data-enable-share="0">Menu</button>', '<div data-share-count="3"><a href="/a">A</a></div>', '<a href="https://www.facebook.com/share/19vRfPzFEt/">Me</a>']) {
-      expect([body, await status(body)]).toEqual([body, 'warn']);
+      expect([body, await unshared(body)]).toEqual([body, 'warn']);
     }
   });
 });

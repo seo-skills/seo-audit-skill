@@ -9,7 +9,7 @@ import { splitNote } from './findings.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { nextGradeLine, splitFix, formatPoints } from './fix-brief.js';
 import { coverageLine } from './coverage-line.js';
-import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
+import { PARTIAL_SCORE, interruptedLine, waitingPages } from './interrupted.js';
 import {
   renderNoPages,
   renderPageSnapshot,
@@ -21,9 +21,10 @@ import {
   renderCustomChecks,
   renderCrawlBlockers,
   renderDidNotRun,
+  renderWaiting,
   renderNotMeasured,
 } from './html-report/sections.js';
-import { notMeasuredReason } from './not-measured.js';
+import { WAITING, notMeasuredReason } from './not-measured.js';
 import {
   shortUrlsOf,
   getScoreColor,
@@ -337,7 +338,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
                 <span class="rule-title">${escapeHtml(issue.ruleName)}</span>
                 <span class="rule-id">${escapeHtml(issue.ruleId)}</span>
               </div>
-              ${issue.status === 'notmeasured' ? `<div class="rule-notmeasured-tag">Not measured${issue.reasons ? `: ${escapeHtml([...new Set([...issue.reasons].map((r) => notMeasuredReason(r).label))].join(', '))}` : ''}</div>` : ''}
+              ${issue.status === 'notmeasured' ? `<div class="rule-notmeasured-tag">Not measured${waitingPages(result, issue.ruleId) ? `: ${WAITING.label}; ${waitingPages(result, issue.ruleId)} yet` : issue.reasons ? `: ${escapeHtml([...new Set([...issue.reasons].map((r) => notMeasuredReason(r).label))].join(', '))}` : ''}</div>` : ''}
               ${advisory ? '<div class="rule-notmeasured-tag">Advisory: reported, not scored</div>' : ''}
               <div class="rule-message">${escapeHtml(issue.message)}${issue.ofFirstPage ? ' (first page; others may differ)' : ''}</div>
               ${everywhereNote(issue) ? `<div class="rule-description">${everywhereNote(issue)}</div>` : ''}
@@ -402,7 +403,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
   const pointsStrip = renderPointsStrip(result.categoryResults, issuePoints);
   const snapshot = renderPageSnapshot(result.page, result.url);
   const blockers = renderCrawlBlockers(result);
-  const sections = [renderNotMeasured(result), renderDidNotRun(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result), renderReadMore(result)].filter(Boolean);
+  const sections = [renderNotMeasured(result), renderDidNotRun(result), renderWaiting(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result), renderReadMore(result)].filter(Boolean);
   const contents: Array<[id: string, label: string, count?: number]> = [
     ['score', 'Score'],
     ...(pointsStrip ? [['points', 'Where the points went'] as [string, string]] : []),

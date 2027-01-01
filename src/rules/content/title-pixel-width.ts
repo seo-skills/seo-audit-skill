@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { isNoindex } from '../../pages/indexability.js';
 import { whyNotInSearch } from '../../pages/shown-instead.js';
-import { estimatePixelWidth, TITLE_FONT_PX } from './utils/pixel-width.js';
+import { estimatePixelWidth, onOneLine, TITLE_FONT_PX } from './utils/pixel-width.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import { visibleText } from '../a11y/visible-text.js';
 
@@ -30,7 +30,7 @@ export const titlePixelWidthRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const title = visibleText($(DOCUMENT_TITLE).first().text());
+    const title = visibleText(onOneLine($(DOCUMENT_TITLE).first().text()));
 
     if (!title) {
       // Missing title is handled by core rules

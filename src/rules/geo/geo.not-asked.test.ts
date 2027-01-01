@@ -12,12 +12,21 @@ const LANDING = '<header>Shop</header><nav>Menu</nav><main><h1>Careers</h1></mai
 describe('an article element', () => {
   const POST = '<script type="application/ld+json">{"@type":"BlogPosting"}</script>';
 
-  it('is not proposed for a landing page, which still warns', async () => {
+  it('is not proposed for a landing page, which passes with every other one', async () => {
     const result = await semanticHtmlRule.run(context(LANDING));
-    expect(result.status).toBe('warn');
-    expect(result.message).toContain('more semantic elements');
+    expect(result.status).toBe('pass');
+    expect(result.details).not.toHaveProperty('recommendation');
     expect(result.message).not.toContain('article');
     expect((await semanticHtmlRule.run(context('<p>Hi</p>'))).details?.recommendation).not.toContain('<article>');
+  });
+
+  it('is the one thing advised where it alone is missing', async () => {
+    const { message, details } = await semanticHtmlRule.run(context(LANDING, POST));
+    expect(message).toMatch(/adding: article$/);
+    expect(details?.recommendation).toMatch(/^Add <article> around/);
+    const poor = await semanticHtmlRule.run(context('<main>Hi</main>'));
+    expect(poor).toMatchObject({ status: 'fail', message: 'The page has only 1 semantic element, and no <header>, <footer>, <nav>' });
+    expect(poor.details?.recommendation).not.toContain('<main>');
   });
 
   it('is proposed for a post, and what else is missing for any page', async () => {

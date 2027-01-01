@@ -16,14 +16,14 @@ describe('eeat-author-expertise: who is the author', () => {
     ['a label', '<div class="gutter-author">Press Release</div>', ''],
     ['the publisher with its full name', '', '<meta name="author" content="SÁMPLE – The Foundation of Samples">'],
     ['the publisher\'s blog', '', '<meta name="author" content="Sample Blog">'],
-    ['the authors of a list in boxes of any name', '<div><div class="entry"><h2><a href="/blog/a">A</a></h2><p class="entry-author">Ada Lovelace</p></div><div class="entry"><h2><a href="/blog/b">B</a></h2><p class="entry-author">Grace Hopper</p></div></div>', ''],
-    ['the authors of other posts', '<ul><li><h3><a href="/blog/a">A</a></h3><span class="author">Ada Lovelace</span></li><li><h3><a href="/blog/b">B</a></h3><span class="author">Grace Hopper</span></li></ul>', ''],
+    ['the authors of a list in boxes of any name', '<div><div class="entry"><h2><a href="/blog/a">A</a></h2><p class="entry-author">Ada Bell</p></div><div class="entry"><h2><a href="/blog/b">B</a></h2><p class="entry-author">Cora Finch</p></div></div>', ''],
+    ['the authors of other posts', '<ul><li><h3><a href="/blog/a">A</a></h3><span class="author">Ada Bell</span></li><li><h3><a href="/blog/b">B</a></h3><span class="author">Cora Finch</span></li></ul>', ''],
   ])('does not ask %s for credentials', async (_, body, head) => {
     expect((await run(body, head)).reason).toBe('not-applicable');
   });
 
   it('asks the two authors of one article for theirs, beside a list of other posts too', async () => {
-    const authors = '<p class="entry-author">Ada Lovelace</p><p class="entry-author">Grace Hopper</p>';
+    const authors = '<p class="entry-author">Ada Bell</p><p class="entry-author">Cora Finch</p>';
     expect((await run(authors)).status).toBe('warn');
     expect((await run(`${authors}<div><div class="entry"><h2><a href="/blog/a">A</a></h2><p class="entry-author">Kay McNulty</p></div></div>`)).status).toBe('warn');
     expect((await run(`<div>${authors}<h2><a href="/blog/a">A</a></h2><h2><a href="/blog/b">B</a></h2></div>`)).status).toBe('warn');
@@ -42,13 +42,13 @@ describe('eeat-author-expertise: who is the author', () => {
     const team = '<meta name="author" content="The Example Team">';
     const byline = (name: string) => `<a class="post-author" href="/people"><img class="author-image" src="/a.png" alt=""><p class="author">${name}</p></a>`;
     expect(await run(byline('The Example Team'), team)).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
-    expect((await run(byline('Ada Lovelace, The Example Team'), team)).status).toBe('warn');
+    expect((await run(byline('Ada Bell, The Example Team'), team)).status).toBe('warn');
   });
 
   it.each([
-    ['a name alone', '"Ada Lovelace"'],
-    ['a name without a type', '{"name":"Ada Lovelace"}'],
-    ['a list of them', '["Ada Lovelace"]'],
+    ['a name alone', '"Ada Bell"'],
+    ['a name without a type', '{"name":"Ada Bell"}'],
+    ['a list of them', '["Ada Bell"]'],
   ])('FIXED asks the person JSON-LD gives as %s', async (_, author) => {
     const head = (value: string) => `<meta name="author" content="The Example Team"><script type="application/ld+json">{"@type":"Article","author":${value}}</script>`;
     expect((await run('', head(author))).status).toBe('warn');
@@ -60,26 +60,36 @@ describe('eeat-author-expertise: who is the author', () => {
   });
 
   it('FIXED asks a person named with their department', async () => {
-    expect((await run('', '<meta name="author" content="Ada Lovelace, Marketing Department">')).status).toBe('warn');
-    expect((await run('', '<meta name="author" content="Ada Lovelace - Marketing Department">')).status).toBe('warn');
+    expect((await run('<p class="byline">By Ada Bell, Marketing Department</p>')).status).toBe('warn');
+    expect((await run('<p class="byline">Ada Bell - Marketing Department</p>')).status).toBe('warn');
   });
 
   it('still asks a person named beside the team, or whose name only holds such a word', async () => {
     const team = '<meta name="author" content="The Example Team">';
-    expect((await run('<div class="byline">By Ada Lovelace</div>', team)).status).toBe('warn');
-    expect((await run('', `${team}<script type="application/ld+json">{"@type":"Article","author":{"@type":"Person","name":"Ada Lovelace"}}</script>`)).status).toBe('warn');
-    expect((await run('', '<meta name="author" content="Ayşe Yılmaz">')).status).toBe('warn');
-    expect((await run('', '<meta name="author" content="Ada Steam">')).status).toBe('warn');
+    expect((await run('<div class="byline">By Ada Bell</div>', team)).status).toBe('warn');
+    expect((await run('', `${team}<script type="application/ld+json">{"@type":"Article","author":{"@type":"Person","name":"Ada Bell"}}</script>`)).status).toBe('warn');
+    expect((await run('<p class="byline">Yazar: Ayşe Yılmaz</p>')).message).toMatch(/^The page names Ayşe Yılmaz as its author/);
+    expect((await run('<p class="byline">Ada Steam</p>')).status).toBe('warn');
   });
 
   it('reads a job title in the author\'s box', async () => {
-    expect((await run('<div class="author-box"><h5>Ada Lovelace</h5><span>Sr. QA Engineer</span></div>')).status).toBe('pass');
+    expect((await run('<div class="author-box"><h5>Ada Bell</h5><span>Sr. QA Engineer</span></div>')).status).toBe('pass');
+  });
+
+  it('still asks a person named in a byline, in any script', async () => {
+    for (const name of ['By Ada Bell', 'Von Ada Bell', 'Jane van Doe', '山田 花子']) expect((await run(`<div class="byline">${name}</div>`)).status, name).toBe('warn');
   });
 
   it.each([
-    ['a byline', '<div class="byline">By Ada Lovelace</div>', ''],
-    ['a meta author', '', '<meta name="author" content="Ada Lovelace">'],
-  ])('still asks a person named in %s', async (_, body, head) => {
-    expect((await run(body, head)).status).toBe('warn');
+    ['a meta author alone, which a template fills with the company', '', '<meta name="author" content="Bell Engines">'],
+    ['an account name', '<p class="byline">by adal42</p>', ''],
+    ['a desk', '<p class="byline">Newsroom</p>', ''],
+    ['a page that does not say it is an article', '', '<meta property="og:type" content="website">'],
+  ])('FIXED asks no credentials of %s', async (_, body, head) => {
+    expect((await run(body, head)).status).toBe('not-measured');
+  });
+
+  it('names the person, not the box around the name', async () => {
+    expect((await run('<div class="author"><a href="https://other.test/ada">Ada Bell</a><p>Our Posts</p></div>')).message).toMatch(/^The page names Ada Bell as its author/);
   });
 });

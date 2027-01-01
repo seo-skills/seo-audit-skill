@@ -61,8 +61,8 @@ describe('social-share-buttons finds buttons, not the word "share"', () => {
   });
 
   it('a WhatsApp link with a phone number is a chat, not a share', async () => {
-    expect((await share('<a href="https://wa.me/905551112233?text=Merhaba">WhatsApp</a>')).message).toContain('No social sharing buttons');
-    expect((await share('<a href="https://api.whatsapp.com/send?phone=905551112233&text=Merhaba">WhatsApp</a>')).message).toContain('No social sharing buttons');
+    expect((await share('<a href="https://wa.me/905551112233?text=Merhaba">WhatsApp</a>')).message).toContain('recognises no share buttons');
+    expect((await share('<a href="https://api.whatsapp.com/send?phone=905551112233&text=Merhaba">WhatsApp</a>')).message).toContain('recognises no share buttons');
     expect((await share('<a href="https://web.whatsapp.com/send?text=https%3A%2F%2Fexample.com">WhatsApp</a>')).details?.platforms).toEqual(['WhatsApp']);
   });
 

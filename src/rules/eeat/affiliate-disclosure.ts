@@ -1,7 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
 import { DISCLOSURE_TEXT, everyLanguage } from '../local-phrases.js';
 import { registrableDomain } from '../../crawler/scope.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
@@ -35,7 +35,7 @@ const PLACE = /^(?:(?:top|main|site|adv(?:anced)?)?[-_]?(?:nav(?:bar|igation)?|m
 const lettersOf = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** What in the address says that whoever wrote the link is paid for a sale; null when nothing does */
-function affiliateMark(context: AuditContext, href: string): 'network' | 'url-param' | null {
+function affiliateMark(context: AuditContext, href: string): 'network' | 'url-param' | 'ref' | null {
   let target: URL;
   try {
     target = new URL(href, baseUrlOf(context));
@@ -51,14 +51,16 @@ function affiliateMark(context: AuditContext, href: string): 'network' | 'url-pa
   const ownName = lettersOf(registrableDomain(new URL(finalUrlOf(context)).hostname)?.split('.')[0] ?? '');
   // `example.org.hk` beside `example.org`: the same owner's address in another country
   if (ownName.length > 2 && lettersOf(registrableDomain(target.hostname)?.split('.')[0] ?? '') === ownName) return null;
+  let ref = false;
   for (const [name, value] of target.searchParams) {
     if (/^(?:aff|affiliate|partner)$/i.test(name) && value !== '' && !PLACE.test(value)) return 'url-param';
     // `utm_source=partnerships` is the campaign of a sponsor's banner
     if (/^utm_source$/i.test(name) && /^(?:affiliates?|partners?)(?![a-z])/i.test(value)) return 'url-param';
     // `?ref=example.com` and `?ref=example-menu` name where a visitor came from, as utm_source does
-    if (/^ref$/i.test(name) && value !== '' && !/^(?:https?:|[a-z0-9-]+(?:\.[a-z0-9-]+)+$)/i.test(value) && !PLACE.test(value) && !(ownName.length > 2 && lettersOf(value).includes(ownName))) return 'url-param';
+    if (/^ref$/i.test(name) && value !== '' && !/^(?:https?:|[a-z0-9-]+(?:\.[a-z0-9-]+)+$)/i.test(value) && !PLACE.test(value) && !(ownName.length > 2 && lettersOf(value).includes(ownName))) ref = true;
   }
-  return null;
+  // A partner's code and the name of the page a visitor comes from are written alike
+  return ref ? 'ref' : null;
 }
 
 /**
@@ -180,6 +182,8 @@ export const affiliateDisclosureRule = defineRule({
 
     // 1. Detect affiliate links
     const affiliateLinks: Array<{ href: string; type: string }> = [];
+    /** Links with a `?ref=` and no other mark: they count with a link that is an affiliate's for certain, and prove nothing alone */
+    const refLinks: string[] = [];
 
     // `rel="sponsored"` on a banner for the site's own newsletter earns nobody a commission
     const isOwnPage = (href: string): boolean => !leadsToAnotherSite(context, href) && !FORWARDER.test(href);
@@ -189,11 +193,20 @@ export const affiliateDisclosureRule = defineRule({
       if (isOwnPage(href) || wearsSponsorBadge($, el)) return;
       const sponsored = $(el).is(SPONSORED_LINK);
       const address = !sponsored && creditsPicture($, el) ? href.replace(/([?&])ref=[^&#]*/gi, '$1') : href;
-      const type = affiliateMark(context, address) ?? ($(el).is(AFFILIATE_LINK) ? 'selector' : sponsored && !isUnderSponsorsHeading($, el) && !signsTheFooter(context, href) ? 'sponsored' : null);
+      const mark = affiliateMark(context, address);
+      const shownAs = $(el).is(AFFILIATE_LINK) ? 'selector' : sponsored && !isUnderSponsorsHeading($, el) && !signsTheFooter(context, href) ? 'sponsored' : null;
+      const type = mark === 'ref' ? (shownAs ?? mark) : (mark ?? shownAs);
       const shown = href.slice(0, 80);
+      if (type === 'ref') {
+        refLinks.push(shown);
+        return;
+      }
       if (type === null || (type === 'sponsored' && affiliateLinks.some((link) => link.href === shown))) return;
       affiliateLinks.push({ href: shown, type });
     });
+
+    const hasAffiliateContent = affiliateLinks.length > 0;
+    if (hasAffiliateContent) affiliateLinks.push(...refLinks.map((href) => ({ href, type: 'url-param' })));
 
     // 2. Detect disclosures
     const bodyText = visibleBodyText($);
@@ -255,7 +268,6 @@ export const affiliateDisclosureRule = defineRule({
       }).length > 0;
 
     // Evaluate results
-    const hasAffiliateContent = affiliateLinks.length > 0;
     const hasDisclosure = foundDisclosures.length > 0 || hasDisclosurePage;
 
     if (!hasAffiliateContent) {
@@ -272,6 +284,15 @@ export const affiliateDisclosureRule = defineRule({
             disclosures: foundDisclosures.slice(0, 3),
           },
         };
+      }
+
+      if (refLinks.length > 0) {
+        return notMeasured(
+          'eeat-affiliate-disclosure',
+          `${refLinks.length} link${refLinks.length > 1 ? 's carry' : ' carries'} a "ref" parameter, such as ${refLinks[0]}; whether it pays this site or only counts its visitors cannot be told from the address`,
+          { hasAffiliateLinks: false, hasDisclosure: false, refLinks: refLinks.slice(0, 5) },
+          'could-not-verify'
+        );
       }
 
       return {

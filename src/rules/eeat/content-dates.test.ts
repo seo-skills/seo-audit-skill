@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
 import { contentDatesRule } from './content-dates.js';
 
-const run = async (html: string) => contentDatesRule.run(createTestContext(html, { url: 'https://example.com/blog/a-post' }));
+const run = async (html: string) => contentDatesRule.run(createTestContext(`<script type="application/ld+json">{"@type":"BlogPosting","headline":"A post"}</script>${html}`, { url: 'https://example.com/blog/a-post' }));
 const prose = `<p>${'word '.repeat(40)}</p>`;
 const visible = async (html: string): Promise<unknown> => {
   const result = await run(html);

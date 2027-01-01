@@ -16,7 +16,7 @@ import { categories as categoryDefinitions } from '../categories/index.js';
 import { storedFacts } from './origin.js';
 import { TODAYS_LIST } from '../reporters/interrupted.js';
 import { askedRules } from '../audit/rule-selection.js';
-import { SITE_RULES } from '../audit/site-rules.js';
+import { SITE_ON_SOME_PAGES, SITE_RULES } from '../audit/site-rules.js';
 import { getRuleById } from '../rules/registry.js';
 import { PASSED_MESSAGE } from '../scoring/rule-tally.js';
 import { REDIRECT_RULES } from '../pages/redirect-pages.js';
@@ -127,13 +127,17 @@ function unfinishedNotice(audit: HydratedAudit): string | null {
 }
 
 /** What an interrupted crawl was asked for and did not get to; null for any other audit, and for one of no page */
-function interruptedCrawl(audit: HydratedAudit, stored: Array<{ ruleId: string }>): InterruptedCrawl | null {
+function interruptedCrawl(audit: HydratedAudit, stored: Array<{ ruleId: string; totalPages: number }>): InterruptedCrawl | null {
   if (audit.status !== 'interrupted' || audit.pagesAudited === 0) return null;
   const ran = new Set(stored.map((rule) => rule.ruleId));
   const recorded = audit.askedRules;
   // A rule that reads its page alone runs on each page as it comes. One without a result did not wait for the end: that version did not have it
   const asked = recorded ?? askedRules(audit.run).filter((id) => ran.has(id) || SITE_RULES.has(id));
-  return { pages: audit.pagesAudited, rulesAsked: recorded ? recorded.length : null, rulesRan: ran.size, ...(!recorded && { skippedRulesNote: TODAYS_LIST }), skippedRules: asked.filter((id) => !ran.has(id)).sort() };
+  const waiting = stored
+    .filter((rule) => SITE_ON_SOME_PAGES.has(rule.ruleId) && rule.totalPages < audit.pagesAudited)
+    .map(({ ruleId, totalPages }) => ({ ruleId, pages: audit.pagesAudited - totalPages }))
+    .sort((a, b) => a.ruleId.localeCompare(b.ruleId));
+  return { pages: audit.pagesAudited, rulesAsked: recorded ? recorded.length : null, rulesRan: ran.size, ...(!recorded && { skippedRulesNote: TODAYS_LIST }), skippedRules: asked.filter((id) => !ran.has(id)).sort(), ...(waiting.length > 0 && { waitingRules: waiting }) };
 }
 
 /** How an interrupted crawl can go on, when the pages it fetched are still here */

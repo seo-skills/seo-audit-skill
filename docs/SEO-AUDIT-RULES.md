@@ -147,7 +147,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Name the page's topic, not only the site or a section
 
 #### core-description-present
-- **What it checks:** `<meta name="description" content="...">` exists
+- **What it checks:** `<meta name="description" content="...">` exists. A noindex page without one is not measured, and neither is one whose canonical names another page, as `content-word-count` says it: no search result shows it.
 - **Fix:** Add a compelling meta description summarizing the page
 
 #### core-description-length
@@ -1056,6 +1056,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - `schema-article`, `schema-faq`, `schema-local-business`, `schema-organization`, `schema-product`, `schema-review`, `schema-video`, `schema-website-search` and `schema-rating-scope` read a type from JSON-LD, or, when the page's JSON-LD has none of it, from its microdata and RDFa. `schema-breadcrumb` and `schema-present` read all three. `schema-valid`, `schema-type`, `schema-required-fields` and the `schema-entity-*` rules read JSON-LD only.
 
 #### schema-present
+- **Added by a script:** Where the HTML has none and a script of the page names `application/ld+json`, the script may add it. The page is not measured without a render, and with one the rendered page is read.
 - **Other vocabularies:** RDFa such as `typeof="foaf:Image"`, which a content management system may write on every image, is not schema.org. A page with nothing else warns, and the message names the types.
 - **Fix:** Add `<script type="application/ld+json">` with appropriate schema for the page type.
 
@@ -1073,6 +1074,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Whose articles:** The page's own. An entry of a list, a translation (`workTranslation`, `translationOfWork`) or a bare `@id` that names an article of another page is not judged, and neither is a section of the article (`hasPart` with an address that has a fragment).
 
 #### schema-article-missing
+- **Asked of:** Pages that show they are an article by more than one sign, as `eeat-author-byline` says it. What is asked for, the schema.org markup, is no such sign here.
 - **Recipes:** A page with Recipe markup of its own is not measured: that markup has the author, the date and the image, and a rich result of its own.
 - **Copies:** Neither is a page whose canonical names another page, as `content-word-count` says it.
 
@@ -1148,7 +1150,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 |---------|------|-------:|----------|-------------|
 | `content-word-count` | Word Count | 4 | warn/fail | Checks content length for thin content |
 | `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid; reads sentences only, and is not measured on lists of pages, labels and tables |
-| `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
+| `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Running text that repeats one term far more than natural writing would |
 | `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; code and program output in a `<pre>` and readers' comments are not counted as text, and too many links are looked for in its paragraphs; other pages only record it |
 | `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source (one a script binds, such as `:src` or `ng-src`, has one), and elements HTML removed |
 | `content-meta-in-body` | Meta Tags in Body | 8 | warn/fail | `<meta>`, `<title>` and icon links written in `<body>`; warns when every one repeats what `<head>` already has; share tags and canonicals are left to the rules that score them |
@@ -1175,7 +1177,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-title-pattern` | Title Template | 3 | warn | The title keeps the suffix most of the site uses (requires --crawl) |
 
 #### content-word-count
-- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A noindex page is not measured, and neither is one whose canonical names another page, as no search result shows it. A canonical that names the homepage, the folder the page is in or the first page of its list is as likely a mistake, so there the page is judged; and one that writes the page's own address another way (`www`, the scheme, a closing slash, `.html`) names no other page. In a crawl the page is judged as well where no search result can show the other one either: it answers with an error, its host name does not exist, its redirects run in a loop, it is noindex or closed by robots.txt, or its redirects end at such a page or back at this one. So are all pages of a crawl in which every page, the homepage too, names the same other page. An address the crawl did not read or ask, or that refused it (401, 403, 429), is taken at its word. `schema-present`, `schema-breadcrumb`, `schema-article-missing`, `core-description-length`, `content-title-pixel-width`, `content-description-pixel-width`, `content-keyword-stuffing`, `geo-semantic-html` and `geo-content-structure` ask the same. A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered: an empty root with a script to fill it, a skip link beside it or not. Nor is a page of under 100 words with a part of `<main>` that React left to the browser (`<!--$!-->`), unless the part is a small thing in a line, a list item or a button, or the server found no such page; the duplicate checks and `content-thin-vs-site` leave such a page out as well. A root with a main region, a form field or a picture in it is not empty when the page has a word of its own. Any other body without a heading is a shell only when an application's own script (`main.4f2a.js`, `/_next/static/`) or a request for JavaScript stands beside a body that shows nothing. A page that is a picture, a map of links or a frame, or is empty but for visit counters, consent and chat scripts, is judged on its own words, and the advice says what it shows. The text of a closed accordion or tab counts, under `hidden` or `aria-hidden`; under `aria-hidden`, forms, menus, windows and copies of slides or titles do not. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Text a framework streams in after the frame of the page is counted where its script puts it. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
+- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A noindex page is not measured, and neither is one whose canonical names another page, as no search result shows it. A canonical that names the homepage, the folder the page is in or the first page of its list is as likely a mistake, so there the page is judged; and one that writes the page's own address another way (`www`, the scheme, a closing slash, `.html`) names no other page. In a crawl the page is judged as well where no search result can show the other one either: it answers with an error, its host name does not exist, its redirects run in a loop, it is noindex or closed by robots.txt, or its redirects end at such a page or back at this one. So are all pages of a crawl in which every page, the homepage too, names the same other page. An address the crawl did not read or ask, or that refused it (401, 403, 429), is taken at its word. `schema-present`, `schema-breadcrumb`, `schema-article-missing`, `core-description-length`, `content-title-pixel-width`, `content-description-pixel-width`, `content-keyword-stuffing`, `geo-semantic-html` and `geo-content-structure` ask the same. A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered: an empty root with a script to fill it, a skip link beside it or not. Nor is a page of under 100 words with a part of `<main>` that React left to the browser (`<!--$!-->`), unless the part is a small thing in a line, a list item or a button, or the server found no such page; the duplicate checks and `content-thin-vs-site` leave such a page out as well. A root with a main region, a form field or a picture in it is not empty when the page has a word of its own. Any other body without a heading is a shell only when an application's own script (`main.4f2a.js`, `/_next/static/`) or a request for JavaScript stands beside a body that shows nothing. A page that is a picture, a map of links or a frame, or is empty but for visit counters, consent and chat scripts, is judged on its own words, and the advice says what it shows. The text of a closed accordion or tab counts, under `hidden` or `aria-hidden`; under `aria-hidden`, forms, menus, windows and copies of slides or titles do not. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Text a framework streams in after the frame of the page is counted where its script puts it. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime. A pattern a script fills in (`${item.title}`, `{{ product.name }}`) is not a word, and a page with less than 300 that holds one is not measured without a render, unless it stands in code, in the basket, in a hidden part or a box that opens over the page, or on a documentation page.
 - **Fix:** Check that the page says what a visitor came for, and add what is missing. The check asks for 300 words; past that, length is no aim in itself.
 
 #### content-reading-level
@@ -1185,6 +1187,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Under 50, use shorter sentences, simpler vocabulary, bullet points. Over 80, check that the page says enough; a page that is meant to be easy to read is fine.
 
 #### content-keyword-stuffing
+- **What it reads:** Running text: lines of 15 words or more, outside lists, tables, headings, labels, forms, code and the cards of other pages. The same sentence under each price of a table is read once. The names the page gives its site, company and products are not counted, so a word of such a name never warns, however often it is repeated: a deliberate limit, as nothing on the page tells a name from a keyword. A term warns only when it is as frequent in the whole main content, except on a list of other pages.
 - **Fix:** Write for the reader and vary the wording rather than repeating one keyword.
 - **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated, and neither do the copies of one hidden explanation that a glossary writes beside each use of a term. The short text of a link or button ("Read story") counts once when links with that text lead to three or more pages.
 - **English only:** the stopword list and thresholds are English, so other languages are reported as not measured, the same way as `content-reading-level`.
@@ -1207,7 +1210,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Differentiate the title tag and H1. Title for SERPs, H1 for on-page context. Where the first H1 is a logo and another names the subject, add the subject to the title.
 
 #### content-title-pixel-width / content-description-pixel-width
-- **Thresholds:** a description over 920px of 14px Arial warns and over 990px fails. Google publishes no limit.
+- **Thresholds:** a description over 920px of 14px Arial warns and over 990px fails. Google publishes no limit. A line break and the spaces around it are measured as one space. For Chinese, Japanese and Korean the advice names about 65 characters, as theirs are twice as wide.
 - **Not judged:** the title of a `noindex` page, which no search result shows.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
@@ -1238,14 +1241,17 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Give each page a distinct H1 that describes its specific content. Where the addresses show one page, redirect or name a canonical instead
 
 #### content-mojibake
+- **Not the page's own:** What a reader's comment holds does not fail the page; the message says so and `byOthers` shows it. A quotation is read: whoever wrote it, this page broke its characters. A page whose title or H1 names character encoding passes.
 - **Fail:** Visible text contains a UTF-8 sequence decoded as Latin-1 or Windows-1252, such as a curly apostrophe shown as `â€™`, or the replacement character `U+FFFD`. That character alone beside words about it (`U+FFFD`, "replacement character") is shown on purpose. `samples` start near the corrupted spot, and name a text that repeats once.
 - **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`. Where the sign stands before "...", the text was cut inside a letter: count characters, not bytes.
 
 #### content-unrendered-markup
+- **Not the page's own:** Readers' comments and quotations are not read, and a page whose title or H1 names Markdown passes.
 - **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`. Blanks to fill in (`___`) and masked names (`A***`), footnote marks after a word (`19:15**`) and names in code (`__DIR__`, `file__a1B__.js`) are not Markdown. On a page that names Markdown or a language like it (AsciiDoc, reStructuredText, MediaWiki), marks after "for example" or the like are an example, and on any page so are marks in a table beside the cell that shows their effect.
 - **Fix:** Render the field to HTML before publishing.
 
 #### content-placeholder-text
+- **Not the page's own:** Readers' comments and quotations are not read, and a page whose title or H1 names templates or a template language passes. Documentation shows template syntax as an example; a `TODO:` left in it is still reported.
 - **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it, in English, Turkish, German, French, Spanish or Italian; or the words before its list or quotation do; or it stands in a box named for code. Text under a condition of Vue, Alpine or Angular, or hidden inline, is not in view. On a documentation page (`docs.` hosts, `/docs/`, `/reference/`) so does a tag inside a full address, `https://example.com/{{app_id}}`.
 - **Fix:** Render the template and remove author notes. Lorem ipsum stays on `htmlval-lorem-ipsum`.
 
@@ -1529,7 +1535,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 | `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns. Not measured on a page with no Open Graph tags |
 | `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | fail | `og:url` in `<head>` matches the canonical URL, resolved against the page; a mismatch fails. Not measured when either is missing |
 | `social-twitter-card` | Twitter Card | 1 | warn/fail | `twitter:card` tag in `<head>` with a known type (summary, summary_large_image, app, player). Missing or empty fails; an unknown type warns |
-| `social-share-buttons` | Social Share Buttons | 1 | warn | Checks for social sharing buttons |
+| `social-share-buttons` | Social Share Buttons | 1 (advisory) | warn | Checks for social sharing buttons |
 | `social-profiles` | Social Profile Links | 1 | warn | Checks for links to social media profiles |
 | `social-tags-in-body` | Share Tags Written in Body | 1 (advisory) | warn | `og:*` and `twitter:*` tags written in `<body>`, where share previews do not read them |
 
@@ -1562,7 +1568,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Move the `og:*` and `twitter:*` tags from `<body>` into `<head>`.
 
 #### social-share-buttons
-- **What it checks:** Links to share a page and share widgets, those a script finds by a `data-` attribute among them. `facebook.com/share/…` with a code is the short address of a profile or a post, and does not count. A page without any warns when it is an article; a homepage is not one, whatever its JSON-LD says, and a page of a help center (`support.example.com`, `/help/`) needs none, unless it is a post under `/blog/` or `/news/`, or a name for news in another language (`/haberler/`, `/aktuelles/`).
+- **What it checks:** Links to share a page and share widgets, those a script finds by a `data-` attribute among them. `facebook.com/share/…` with a code is the short address of a profile or a post, and does not count. A page without any warns when it is an article for certain, as `eeat-author-byline` says it. Advisory: whether a page should have them is a matter of taste.
 - **Fix:** Add share buttons for Facebook, Twitter/X, LinkedIn. 2+ platforms recommended.
 
 #### social-profiles
@@ -1581,41 +1587,47 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 |---------|------|-------:|----------|-------------|
 | `eeat-about-page` | About Page | 8 | warn | Checks for About/About Us page |
 | `eeat-affiliate-disclosure` | Affiliate Disclosure | 5 | warn | Checks affiliate content has FTC disclosure |
-| `eeat-author-byline` | Author Bylines | 8 | warn | Checks for author attribution |
-| `eeat-author-expertise` | Author Expertise | 8 | warn | Checks for author credentials and bio; not measured when the page has no author or is no article |
+| `eeat-author-byline` | Author Bylines | 8 (advisory) | warn | Checks for author attribution |
+| `eeat-author-expertise` | Author Expertise | 8 (advisory) | warn | Checks for author credentials and bio; not measured when the page has no author or is no article |
 | `eeat-citations` | Citations | 6 | warn | Links in the page content to authoritative sources; nav, header, footer and aside links do not count |
 | `eeat-contact-page` | Contact Page | 8 | warn | Checks for contact information |
 | `eeat-content-dates` | Content Dates | 8 | warn | Checks for datePublished/dateModified |
-| `eeat-disclaimers` | Disclaimers | 4 (advisory) | warn | Checks YMYL content has appropriate disclaimers |
-| `eeat-editorial-policy` | Editorial Policy | 4 | warn | Checks for editorial policy page |
+| `eeat-disclaimers` | Disclaimers | 4 (advisory) | warn | Checks that a page that advises on health, finance or law has a disclaimer |
+| `eeat-editorial-policy` | Editorial Policy | 4 | warn | Checks the articles of a publication for a link to its editorial policy |
 | `eeat-physical-address` | Physical Address | 6 | warn | Checks for business address |
 | `eeat-privacy-policy` | Privacy Policy | 8 | warn | Checks for privacy policy link |
-| `eeat-terms-of-service` | Terms of Service | 6 | warn | Checks for ToS link |
+| `eeat-terms-of-service` | Terms of Service | 6 (advisory) | warn | Checks for ToS link where a visitor buys or signs up |
 | `eeat-trust-signals` | Trust Signals | 6 (advisory) | pass only | Lists the trust signals found, such as reviews, certifications and badges; always passes |
 | `eeat-ymyl-detection` | YMYL Detection | 5 (advisory) | pass only | Detects Your Money or Your Life content and its categories; always passes |
 | `eeat-geo-meta` | Geo Meta Tags | 2 | warn | A page with local-business schema also sets a geo meta tag |
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
 #### eeat-about-page
+- **When there is none:** The message says that no link has a name this check knows, and shows the closest one (`nearest`) where its text or the last part of its address has a word of the name that is sought; without such a link it shows none. In a crawl it names the page that at least two other pages link by such a name (`linkedElsewhere`); pages of other sections count, as a department has a contact page of its own. That page itself is not measured, and neither is a page that links it by another name. `eeat-contact-page`, `eeat-privacy-policy`, `eeat-terms-of-service` and `eeat-editorial-policy` do the same.
 - **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in the languages of `src/rules/local-phrases.ts`, or by the site's own name in any of them ("About Example", "Über Example", "Over Example"). The whole name has to be there, with or without "Project", "GmbH" and the like: "Over coffee" on a site called Coffee Roasters is an article. In the navigation a page of the about section counts too: `/about/team`, `/over-example/team`. The name is read as a screen reader reads it, so an `aria-label` or a picture's alt text counts, and so does the heading of a menu ("Corporate") that opens such links. The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link of the site and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured. Neither are they on a page that a bot protection service sent in place of the site's own.
 - **Fix:** Link your "About" page from the navigation or footer. If the site has none, add one that explains who you are and your expertise.
 
 #### eeat-affiliate-disclosure
 - **What counts as an affiliate link:** the host of an affiliate network, a shop address with the partner's tag (`tag=name-20`, Booking's `aid=`), or a parameter such as `aff=`, `partner=`, `ref=jane42` or `utm_source=affiliate`. A `ref=` that names the linking site or a place on the page (`ref=sidebar`) says where a visitor came from and does not count, and neither do the numbers in `pid=`, `tag=` or `clickid=`, a link without a tag to a shop, or the link that credits a picture.
+- **Not measured:** A page whose only sign is a `?ref=` that may be a partner's or a place on the site.
 - **Sponsored links:** a link with `rel="sponsored"` and none of these is reported as a sponsored link that the page does not name as paid. Under a heading that says "Sponsors" it is disclosed. A link to another site's home page whose campaign value names the footer and this site (`utm_source=footer_www.example.com`) is the signature of whoever built the site, and does not count.
 - **Fix:** Say near the links what they are: "This post contains affiliate links", or "Sponsored".
 
 #### eeat-author-byline / eeat-author-expertise
-- **What counts as an article:** Article markup, `og:type` article with a publication time on a page made like one article (not a homepage or a listing), an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured, and neither is a page of a help center (`support.example.com`, `/help/`) that names no author in `eeat-author-byline`. An author who is the publisher itself is not asked for credentials, nor is a team or a department in the meta author ("The Example Team") when no person is named beside it. Neither is what stands in an author's place: a meta author that is a domain, the site's designer or a sentence about the company, a "Press Release" label, and the authors on the cards of other posts.
+- **What counts as an article:** The page says so in its own data (an Article type in JSON-LD, or in microdata around the H1), or shows it by more than one sign: `og:type` article with a publication time, a date or an author with the H1 on a page inside a section of posts (`/blog/x`), or three of `og:type` article, that time, an `<article>` around the H1, a date beside the H1, an author beside the H1 and an address inside a section of posts, of which one is a date or an author. A line such as "This article was published on" with a `<time>` is enough alone, in eight languages. A long text, an address or a date alone is no evidence. A homepage, a list, documentation, a help center, a legal text, and a page that calls itself a product, an event, a service or a profile is none. `eeat-content-dates`, `eeat-citations`, `eeat-editorial-policy`, `social-share-buttons` and `geo-semantic-html` use the same test, `schema-article-missing` the one without the page's own data. Most of them are not measured on other pages.
+- **Advisory:** Both. Whether a page needs a named author is a judgement, so they move no score.
+- **Who is asked about:** An author who is the publisher itself is not asked for credentials, nor is a team or a department in the meta author ("The Example Team") when no person is named beside it. Neither is what stands in an author's place: a meta author that is a domain, the site's designer or a sentence about the company, a "Press Release" label, and the authors on the cards of other posts.
 - **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title in the markup or under the name, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`. An author given by `@id` alone is read from the node that declares it. The writers of customers' reviews are not the page's authors.
-- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a name between the H1 and the text of the article (after "by", or beside the author's picture and the date), and a credit to a group in the text ("by MDN contributors").
+- **What counts as a byline:** "Sponsored by" names no author. Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a name between the H1 and the text of the article (after "by", or beside the author's picture and the date), and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
+- **Asked of:** Articles, as `eeat-author-byline` says it, but neither documentation nor a company's announcements.
 - **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI, medical journals and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page, open a chat with the company or send the page to a chat assistant, do not count. On a page with a `<main>`, a link to no recognised authority counts only inside it. An article whose only candidates are other .org sites or a product's documentation (`docs.`, `developer.`, `/docs/`) is not measured: anyone can register a .org, and documentation is the first source on its own product only. The author's own profiles (`rel="me"`) do not count. Warns when an article links out but to none of these, unless it is a page of a help center (not measured); a page with no external links passes.
 - **Fix:** Link each claim to the source it rests on: the maker's documentation, a standard, a study, official statistics.
 
 #### eeat-contact-page
+- **Help center:** A link to the site's own `help.`, `support.` or `destek.` host is a way to reach it when its accessible name says help, support or contact, in the languages of `src/rules/local-phrases.ts`. "Support us", "Donate" and "Become a member" ask for something else and do not count, and neither does "Support" alone where another link of the page asks for a donation with the same address.
 - **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one, and so does one written "name [at] example.com" or "name (at) example (dot) com". A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone"; in developer documentation it is an example, and does not. A form that is only a text box (a chat, a prompt) is no contact form. A link is read by its accessible name, in ten languages, alone or joined with the name of one other page a site has of its own, such as its legal notice, help, questions, address or opening hours ("Legal notice and contact", "Hilfe & Kontakt"; "Körper und Kontakt" is a subject), and a button that opens the contact form or chat counts by what it says.
 - **Fix:** Link your contact page. If the site has none, add one with email, phone, contact form, and/or physical address.
 
@@ -1625,14 +1637,14 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Add `datePublished` and `dateModified` to Article schema, or use `<time>` elements.
 
 #### eeat-disclaimers
-- **What counts as advice:** Two different words of one subject (health, finance, law) in the page's own text, or a calculator of one. Documentation, lists of pages, customer stories and templates are no advice. Where the words stand only in the text and not in the title or headings, or the page's language is none of the eight whose disclaimers are known, the rule is not measured.
+- **What counts as advice:** The page says by its schema.org type that it informs on health or offers a financial product (`MedicalWebPage`, `Drug`, `FinancialProduct`, `MortgageLoan`), or it is a calculator, by its headline and its fields, on a subject of health, finance or law. Words of such a subject alone are no evidence: the page is not measured. Nor is one in a language other than the eight whose disclaimers are known.
 - **News:** A page marked NewsArticle is asked for a disclaimer on health, not on law or finance: a report on a trial advises nobody.
 - **Fix:** If the page gives medical, financial or legal advice, add the matching disclaimer.
 
 #### eeat-editorial-policy
 - **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text. The name of the policy's link is read in eight languages; "Publishing policy" and "Editorial process" count on the site's own pages only. A "last updated" date is no such sign.
 - **Fix:** Link the editorial policy from every article; if the site has none, publish one on content standards and fact-checking.
-- **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup, and neither are the announcements of a company, in a folder such as `/press-releases/`.
+- **Asked of:** The articles of a site that calls itself a publication: it is marked `NewsMediaOrganization`, `Newspaper`, `Periodical` or `Magazine`, or more than half of the pages a crawl read are marked `NewsArticle`, `BlogPosting` or `Blog`. Other sites are not measured, and neither are the announcements of a company, in a folder such as `/press-releases/`.
 
 #### eeat-physical-address
 - **Where it looks:** Structured data of any kind of organization or local business (`Corporation`, `Restaurant`), address elements, and the footer: `<footer>`, or an element that only its class or id names a footer. An imprint or contact page is read whole, and so is what stands outside the content on a page of a business that names no footer. American, British, Turkish, German and Dutch ways to write an address are known; each needs a house number or a postal code.
@@ -1641,7 +1653,8 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 #### eeat-privacy-policy / eeat-terms-of-service
 - **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to", or lists the posts of a tag (`/tag/privacy`), never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal", "Sözleşmeler"), they are not measured, unless the crawl read that page and found no word of the text on it, in its links neither: then the text is missing, and the message says so. A page that a script or a frame writes, that is hardly more than its title, or that is in a language other than English, German, French, Spanish, Italian, Dutch, Portuguese and Turkish, says nothing of it.
-- **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, "Sign Up" inside a headline, a newsletter, a caption named `image-comment`, "No comments", and a link that buys or signs up on another site are no such signs.
+- **Who needs terms:** A page with two different signs that a visitor buys or has an account here: a cart, a checkout, a purchase button, a product's price, a product with an offer in its data, the wallets of a shop system's checkout, a sign-in, a registration form, and visitors' comments beside a registration. `evidence` lists them. With fewer the page is not measured. Code on show, an icon or a word alone, and a link that buys or signs up on another site are no such signs.
+- **Advisory:** `eeat-terms-of-service`. Which page has to link the terms is a judgement, so it moves no score.
 - **Fix:** Link the privacy policy and the terms of service on every page, for example in the footer.
 
 #### eeat-trust-signals
@@ -2008,6 +2021,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 - **Fix:** Reduce HTML size by removing inline data, externalizing scripts/styles, paginating content.
 
 #### htmlval-lorem-ipsum
+- **Not the page's own:** Filler in a reader's comment, in documentation, in an article's quotation, or on a page whose title says something about it, passes.
 - **What it checks:** The words of the filler ("lorem ipsum dolor sit"), or a heading, paragraph or box that says only its name. A sentence about lorem ipsum, a link or tag called so, and a name under a comment pass.
 - **Fix:** Replace placeholder "Lorem ipsum" text with real content before publishing.
 
@@ -2048,7 +2062,8 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 
 #### geo-semantic-html
 - **Not measured:** A noindex page that would warn or fail, since AI answers built on search do not show it (a staging site is judged), and a shell that a script fills, without a render; one that is a picture, a frame or empty is judged. The same holds for `geo-content-structure`, which is not measured either where React left a part of `<main>` to the browser (see `content-word-count`).
-- **`<article>`:** Proposed only on a page that reads as an article.
+- **`<article>`:** Proposed only on a page that is an article for certain, as `eeat-author-byline` says it.
+- **Advice:** Names only the elements that are missing. A page with three or more elements that lacks none passes.
 - **Fix:** Use semantic elements (`<article>`, `<section>`, `<aside>`, `<nav>`, `<main>`) instead of generic `<div>` wrappers.
 
 #### geo-content-structure
@@ -2064,6 +2079,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org).
 
 #### geo-schema-drift
+- **What a finding means:** The page does not show the field in these words. The same thing said otherwise is no contradiction, so compare the two before you change either.
 - **Not compared:** The name and description of a node about something else than the page: a `WebSite`, an `Organization` or one of its subtypes such as `Corporation`, a `VideoObject`, breadcrumbs, a menu entry, a list, and a node whose `url` or `@id` is another page when the page has a node of its own. The headline, author and description of the page's own node are.
 - **How it is compared:** Character references (`&#8217;`), punctuation, accents, capitals and the space between two elements make no difference. An empty value is not compared. The same field with the same value in two nodes, such as an author in the article and in a node of their own, counts once.
 - **Fix:** Ensure structured data (schema.org) accurately reflects the visible page content. Don't include schema for content that doesn't exist on the page.

@@ -3,6 +3,9 @@ export const TITLE_FONT_PX = 20;
 /** Font size of a result's description on a desktop results page */
 export const DESCRIPTION_FONT_PX = 14;
 
+/** A title or a description as a results page writes it: a line break or several spaces in the HTML are one space */
+export const onOneLine = (text: string): string => text.replace(/[ \t\n\r\f]+/g, ' ').trim();
+
 /** Arial's advance widths, in thousandths of the font size */
 const ARIAL_WIDTHS: Array<[string, number]> = [
   ["'", 191],

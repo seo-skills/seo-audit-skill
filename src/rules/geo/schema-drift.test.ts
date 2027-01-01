@@ -51,7 +51,7 @@ describe('geo-schema-drift: one name in two places', () => {
 
   it('counts an author once who has a node of their own and is named in the article', async () => {
     const result = await run('<h1>Page</h1>', article({ '@id': ada['@id'], name: ada.name }), ada);
-    expect(result).toMatchObject({ status: 'warn', message: expect.stringMatching(/^1 schema field does not match visible content: author\.name$/) });
+    expect(result).toMatchObject({ status: 'warn', message: expect.stringMatching(/^1 schema field says what the page does not show in these words: author\.name$/) });
     expect(result.details?.driftFields).toEqual([{ field: 'author.name', schemaValue: 'Ada Lovelace' }]);
   });
 
@@ -62,7 +62,7 @@ describe('geo-schema-drift: one name in two places', () => {
 
   it('still counts two authors, and still fails for the headline', async () => {
     const two = await run('<h1>Page</h1>', article({ '@id': ada['@id'], name: 'Grace Hopper' }), ada);
-    expect(two.message).toMatch(/^2 schema fields do not match/);
+    expect(two.message).toMatch(/^2 schema fields say what the page does not show/);
     expect((await run('<h1>Page</h1>', article({ '@id': ada['@id'], name: ada.name }, 'Something else entirely'), ada)).status).toBe('fail');
   });
 });

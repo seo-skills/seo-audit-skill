@@ -224,6 +224,37 @@ for (const file of ['skill/references/rules.md']) {
 }
 
 /**
+ * "| `core-title-length` | Title should be ... (advisory) |": a rule's row says
+ * that the rule moves no score, where that is so. Six rules were advisory
+ * and their rows did not say it.
+ */
+const RULE_ROW = /^\| `([a-z0-9-]+)` \| (.+?) \|$/gm;
+const SAYS_ADVISORY = /\((?:[^()]*, )?advisory(?:, [^()]*)?\)|\bAdvisory$/;
+/** "Share Buttons | 1 | warn | ...": where the weight has a column, the mark stands beside it */
+const WEIGHT_COLUMN = /^(\| `[^`]+` \| [^|]+ \| \d+)(?= \|)/;
+const advisoryById = new Map(categories.flatMap((c) => getRulesByCategory(c.id)).map((rule) => [rule.id, rule.advisory === true]));
+const notAdvisory = [];
+
+for (const file of ['README.md', 'docs/SEO-AUDIT-RULES.md']) {
+  const path = join(root, file);
+  if (!existsSync(path)) continue;
+
+  const before = readFileSync(path, 'utf8');
+  const after = before.replace(RULE_ROW, (whole, id, says) => {
+    const advisory = advisoryById.get(id);
+    if (advisory === undefined || advisory === SAYS_ADVISORY.test(says)) return whole;
+    if (advisory) return WEIGHT_COLUMN.test(whole) ? whole.replace(WEIGHT_COLUMN, '$1 (advisory)') : `${whole.slice(0, -2)} (advisory) |`;
+    notAdvisory.push(`${file}: ${id}`);
+    return whole;
+  });
+
+  if (after !== before) {
+    if (!changed.includes(file)) changed.push(file);
+    if (!checkOnly) writeFileSync(path, after, 'utf8');
+  }
+}
+
+/**
  * The "fix in this order" list carries a weight per category, and the list is
  * ordered by that weight. Both drifted: it claimed Core 12 / Performance 12 /
  * Accessibility 4 while the registry said 11 / 10 / 7, and with Accessibility
@@ -323,6 +354,11 @@ if (unresolvedLabels.length > 0) {
   for (const u of unresolvedLabels) console.warn(`  ${u.file}: "${u.label}"`);
 }
 
+if (notAdvisory.length > 0) {
+  console.warn('\nsync-docs: rules the docs call advisory that move the score:');
+  for (const row of notAdvisory) console.warn(`  ${row}`);
+}
+
 if (missingFromDocs.length > 0) {
   console.warn('\nsync-docs: categories the docs never list:');
   for (const c of missingFromDocs) {
@@ -330,6 +366,6 @@ if (missingFromDocs.length > 0) {
   }
 }
 
-if (checkOnly && (changed.length > 0 || unresolvedLabels.length > 0 || missingFromDocs.length > 0)) {
+if (checkOnly && (changed.length > 0 || unresolvedLabels.length > 0 || notAdvisory.length > 0 || missingFromDocs.length > 0)) {
   process.exit(1);
 }

@@ -21,10 +21,12 @@ describe('a shell whose links all lead to other sites', () => {
   });
 
   it('is judged with one link of the site, by any address', async () => {
-    for (const href of ['/shoes', 'https://example.com/shoes', 'https://help.example.com/', '#content', 'mailto:shop@example.com', 'tel:+905000000000']) {
+    for (const href of ['/shoes', 'https://example.com/shoes', 'https://forum.example.com/', '#content', 'mailto:shop@example.com', 'tel:+905000000000']) {
       const context = shell(`${BROWSERS}<a href="${href}">Go</a>`);
       expect(isBareShell(context), href).toBe(false);
       expect((await contactPageRule.run(context)).status, href).toBe('warn');
     }
+    // The help center of the site is where its visitors ask
+    expect((await contactPageRule.run(shell(`${BROWSERS}<a href="https://help.example.com/">Help</a>`))).status).toBe('pass');
   });
 });

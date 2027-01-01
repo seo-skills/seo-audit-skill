@@ -67,6 +67,30 @@ const NEWS_TYPES = ['NewsArticle', 'AnalysisNewsArticle', 'AskPublicNewsArticle'
 /** Whether the page marks itself as a news report; one named inside another node is a teaser */
 const isNewsReport = (context: AuditContext): boolean => findItemsByType(context, NEWS_TYPES).some((item) => item.within === undefined);
 
+/**
+ * The schema.org types by which a page says that it informs on a subject as a
+ * source to act on: a medical page, a loan on offer. An `Article` says nothing of it.
+ */
+const ADVISES: Record<string, readonly string[]> = {
+  healthmedical: [
+    'MedicalWebPage', 'HealthTopicContent', 'MedicalCondition', 'MedicalSignOrSymptom', 'MedicalSymptom', 'MedicalTherapy', 'MedicalProcedure', 'TherapeuticProcedure', 'SurgicalProcedure',
+    'MedicalTest', 'MedicalGuideline', 'Drug', 'DrugClass', 'DietarySupplement', 'Diet', 'ExercisePlan',
+  ],
+  financial: ['FinancialProduct', 'LoanOrCredit', 'MortgageLoan', 'CreditCard', 'BankAccount', 'DepositAccount', 'InvestmentOrDeposit', 'InvestmentFund', 'BrokerageAccount', 'PaymentCard', 'CurrencyConversionService'],
+  legal: [],
+};
+
+/** A tool that answers for the visitor's own case, by its headline */
+const CALCULATES = /(?<!\p{L})(?:calculators?|calculadoras?|calculateur|calcolatore|rechner|hesapla(?:ma|yıcı|yici)?)(?!\p{L})|rechner(?!\p{L})/iu;
+const TOOL_FIELD = 'input:not([type="hidden"]):not([type="search"]):not([type="email"]):not([type="submit"]), select';
+
+/** The subjects of `categories` the page says it advises on: by its type, or as a calculator. Words on a subject alone are as often a firm's news */
+function advisesOn(context: AuditContext, categories: readonly string[]): string[] {
+  const { $ } = context;
+  const calculates = CALCULATES.test(`${$('title').first().text()} ${$('h1').first().text()}`) && $(TOOL_FIELD).toArray().some((el) => $(el).closest('header, footer, nav').length === 0);
+  return categories.filter((category) => calculates || (ADVISES[category]?.length && findItemsByType(context, [...ADVISES[category]!]).some((item) => item.within === undefined || item.within.key === 'mainEntity' || item.within.key === 'about')));
+}
+
 /** The languages disclaimers are known in: English and those of `DISCLAIMER_TEXT` */
 const READ_LANGUAGES = ['en', ...Object.keys(DISCLAIMER_TEXT)];
 
@@ -89,7 +113,8 @@ function advisesNobody(context: AuditContext): string | null {
  * Checks that YMYL content, such as health or finance advice, carries a disclaimer
  *
  * YMYL (Your Money Your Life) content should include appropriate
- * disclaimers to protect both users and publishers.
+ * disclaimers to protect both users and publishers. Asked only of a page that
+ * says it advises (`advisesOn`): a dividend or a hospital in the news is no advice.
  */
 export const disclaimersRule = defineRule({
   id: 'eeat-disclaimers',
@@ -251,6 +276,16 @@ export const disclaimersRule = defineRule({
       };
     }
 
+    const advised = advisesOn(context, requiredCategories);
+    if (advised.length === 0) {
+      return notMeasured(
+        'eeat-disclaimers',
+        `The page uses words of ${ymylResult.categories.join(', ')}, and nothing says that it gives advice: no type of a medical page or a financial product, and no calculator`,
+        { isYMYL: true, ymylCategories: ymylResult.categories, confidence: ymylResult.confidence },
+        'not-applicable'
+      );
+    }
+
     // A few words on a subject that the title does not name do not tell advice from a mention
     if (ymylResult.confidence === 'low' && !ymylResult.inHeadline) {
       return notMeasured(
@@ -276,13 +311,13 @@ export const disclaimersRule = defineRule({
       ruleId: 'eeat-disclaimers',
       status: 'warn',
       score: 50,
-      message: `The page is about ${ymylResult.categories.join(', ')} and shows no disclaimer, needed where it gives advice`,
+      message: `The page informs on ${ymylResult.categories.join(', ')}, by its type or as a calculator, and this check finds no disclaimer on it`,
       details: {
         isYMYL: true,
         ymylCategories: ymylResult.categories,
         confidence: ymylResult.confidence,
         disclaimers: [],
-        recommendation: getDisclaimerRecommendation(requiredCategories),
+        recommendation: getDisclaimerRecommendation(advised),
       },
     };
   },

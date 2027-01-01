@@ -1,9 +1,11 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
+import { defineRule, notMeasured, pass, fail } from '../define-rule.js';
 import { onErrorScreen } from '../error-screen.js';
 
 /**
- * Rule: Check that a <meta name="description"> tag exists in the document
+ * Rule: Check that a <meta name="description"> tag exists in the document.
+ * A page no search result shows needs none, as `core-description-length` has it.
  */
 export const descriptionPresentRule = defineRule({
   id: 'core-description-present',
@@ -22,6 +24,12 @@ export const descriptionPresentRule = defineRule({
     const { $ } = context;
     const descriptionElement = $('meta[name="description" i]');
 
+    const content = descriptionElement.first().attr('content')?.trim();
+    const hidden = content ? undefined : whyNotInSearch(context);
+    if (hidden) {
+      return notMeasured('core-description-present', `No meta description, and ${hidden}, so no search result would show one`, { found: descriptionElement.length > 0 }, 'not-applicable');
+    }
+
     if (descriptionElement.length === 0) {
       return fail(
         'core-description-present',
@@ -29,8 +37,6 @@ export const descriptionPresentRule = defineRule({
         { found: false }
       );
     }
-
-    const content = descriptionElement.first().attr('content')?.trim();
 
     if (!content) {
       return fail(

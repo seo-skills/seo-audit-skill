@@ -28,6 +28,7 @@ const REVIEWED: Record<string, string[]> = {
   'rules/a11y/landmark-regions.ts': ["others.join(', ')", "toMove.join(' and ')"],
   'rules/a11y/touch-targets.ts': ['MIN_TARGET_PX'],
   'rules/content/article-links.ts': ['proseWords', 'suggestedLinks'],
+  'rules/content/description-pixel-width.ts': ['155', '65'],
   'rules/content/duplicate-near.ts': ["nameable(other || undefined, 'another')", "nameable(own, 'one language')", 'shared'],
   'rules/content/hidden-text.ts': ["agree(withData, 'holds', 'hold')", "counted(withData, 'block')"],
   'rules/content/stale-copyright.ts': ['currentYear'],

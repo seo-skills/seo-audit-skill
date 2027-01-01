@@ -20,9 +20,13 @@ describe('an article of a help center', () => {
   });
 
   it('is not the post of a blog', async () => {
-    for (const url of ['https://example.com/blog/help-your-team', 'https://example.com/blog/domain', 'https://example.com/help', 'https://example.com/blog/support/domain', 'https://example.com/news/help/domain', 'https://example.com/blog/category/support/domain', 'https://example.com/support/news/domain', 'https://example.com/articles/help/domain', 'https://help.example.com/blog/domain', 'https://support.example.com/news/domain']) {
+    for (const url of ['https://example.com/blog/help-your-team', 'https://example.com/blog/domain', 'https://example.com/help', 'https://example.com/blog/support/domain', 'https://example.com/news/help/domain', 'https://example.com/support/news/domain', 'https://example.com/articles/help/domain', 'https://help.example.com/blog/domain', 'https://support.example.com/news/domain']) {
       expect((await run(url)).map(({ status }) => status), url).toEqual(['warn', 'warn', 'warn']);
     }
+  });
+
+  it('asks nothing of a category of a blog', async () => {
+    expect((await run('https://example.com/blog/category/support/domain')).map(({ status }) => status)).toEqual(['not-measured', 'pass', 'not-measured']);
   });
 
   it('is not the news of a site in another language', async () => {

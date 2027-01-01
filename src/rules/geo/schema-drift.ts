@@ -288,11 +288,11 @@ export const schemaDriftRule = defineRule({
 
     return warn(
       'geo-schema-drift',
-      `${counted(driftChecks.length, 'schema field')} ${agree(driftChecks.length, 'does', 'do')} not match visible content: ${driftChecks.map((c) => c.field).join(', ')}`,
+      `${counted(driftChecks.length, 'schema field')} ${agree(driftChecks.length, 'says', 'say')} what the page does not show in these words: ${driftChecks.map((c) => c.field).join(', ')}`,
       {
         ...details,
         recommendation:
-          'Keep JSON-LD structured data consistent with visible page content to avoid misleading AI systems',
+          'Compare each value with the page. Where it says something the page does not, correct it or show it on the page; the same thing in other words is no contradiction',
       }
     );
   },

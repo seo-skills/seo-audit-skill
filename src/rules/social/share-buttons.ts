@@ -2,7 +2,8 @@ import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AnyNode } from 'domhandler';
-import { isArticlePage, isDocumentationUrl, isHelpUrl } from '../content/page-kind.js';
+import { isCertainArticle } from '../content/certain-article.js';
+import { isDocumentationUrl, isHelpUrl } from '../content/page-kind.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
@@ -86,7 +87,7 @@ function isWordPressPage($: CheerioAPI): boolean {
 }
 
 /**
- * Rule: share buttons on articles and other content pages
+ * Rule: share buttons on articles (advisory: a site may do without them)
  *
  * Detects common social sharing mechanisms including:
  * - Direct share URLs (Facebook, Twitter, LinkedIn, etc.)
@@ -96,10 +97,10 @@ function isWordPressPage($: CheerioAPI): boolean {
 export const shareButtonsRule = defineRule({
   id: 'social-share-buttons',
   name: 'Social Share Buttons',
-  description:
-    'Looks for share buttons on articles and other content pages',
+  description: 'Looks for share buttons on articles',
   category: 'social',
   weight: 1,
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $ } = context;
 
@@ -160,9 +161,10 @@ export const shareButtonsRule = defineRule({
       );
     }
 
-    // Only one platform detected; a page of a help center needs none at all
+    // Nothing is asked of a page that is no article for certain, and a page of a help center needs none at all
     const isHelp = isHelpUrl(finalUrlOf(context));
-    if (platformCount === 1 && !isHelp) {
+    const isArticle = isCertainArticle($, finalUrlOf(context)) && !isWordPressPage($) && !isDocumentationUrl(finalUrlOf(context));
+    if (platformCount === 1 && isArticle && !isHelp) {
       return warn(
         'social-share-buttons',
         `Only found share button for ${platforms[0]}. Consider adding more platforms (Facebook, Twitter/X, LinkedIn)`,
@@ -175,9 +177,8 @@ export const shareButtonsRule = defineRule({
       );
     }
 
-    const isArticle = isArticlePage($, finalUrlOf(context)) && !isWordPressPage($) && !isDocumentationUrl(finalUrlOf(context));
     if (!isArticle || isHelp) {
-      return notMeasured('social-share-buttons', `${isArticle ? 'A page of a help center' : 'Not an article'}, so it needs no share buttons`, { hasShareButtons: platformCount > 0 }, 'not-applicable');
+      return notMeasured('social-share-buttons', isArticle ? 'A page of a help center, so it needs no share buttons' : 'Nothing says for certain that this page is an article, so no share buttons are asked of it', { hasShareButtons: platformCount > 0 }, 'not-applicable');
     }
 
     if (widget === 'unclear') {
@@ -192,7 +193,7 @@ export const shareButtonsRule = defineRule({
     // No share buttons found
     return warn(
       'social-share-buttons',
-      'No social sharing buttons detected. Add share buttons to encourage social engagement',
+      'This check recognises no share buttons on this article',
       {
         hasShareButtons: false,
         platformCount: 0,

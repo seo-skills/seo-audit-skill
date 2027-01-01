@@ -223,7 +223,8 @@ export interface PageSnapshot {
  * left out. `coverage.sitemapPages`, `coverage.hosts`, `coverage.outOfScope`
  * and `coverage.outOfScopeHosts` say how many pages came from the sitemap
  * alone, which hosts were crawled and which linked ones were not.
- * `interrupted` says what a stored crawl that was stopped did not run.
+ * `interrupted` says what a stored crawl that was stopped did not run, and in
+ * `waitingRules` which checks did not get to all of its pages.
  */
 export const AUDIT_SCHEMA_VERSION = 10;
 
@@ -532,6 +533,8 @@ export interface InterruptedCrawl {
   skippedRulesNote?: string;
   /** Those of them that never ran, sorted. With `rulesAsked` null: the checks of today that need the whole site and have no result, of which the run may not have known every one */
   skippedRules: string[];
+  /** Rules that answered for some of the pages only: on the others they wait for what the whole crawl knows. Absent when there are none */
+  waitingRules?: Array<{ ruleId: string; /** Pages it has no answer for yet */ pages: number }>;
 }
 
 /** One check to fix, as {@link FixFirst} lists it */

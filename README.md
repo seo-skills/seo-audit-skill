@@ -737,7 +737,7 @@ the launch checklist.
 | `links-nofollow-internal` | Same-host links should not carry rel=nofollow |
 | `links-weak-inbound` | A non-entry page has more than one dofollow inbound link (requires `--crawl`) |
 | `links-chrome-inbound` | At least one inbound link sits outside the nav, header, and footer (requires `--crawl`) |
-| `links-unreachable-pages` | A page with inbound links can be reached by clicking from the start page (requires `--crawl`) |
+| `links-unreachable-pages` | A page with inbound links can be reached by clicking from the start page (requires `--crawl`, advisory) |
 
 ### Images (16 rules) - 8% weight
 
@@ -887,7 +887,7 @@ the launch checklist.
 | `schema-entity-dangling` | publisher, author, and isPartOf @ids are declared in the crawl (requires `--crawl`) |
 | `schema-entity-type-drift` | One absolute @id keeps the same @type (requires `--crawl`) |
 | `schema-entity-split` | One organization or person name is not published under two absolute @ids (requires `--crawl`) |
-| `schema-main-entity-page` | mainEntityOfPage names this page or its canonical |
+| `schema-main-entity-page` | mainEntityOfPage names this page or its canonical (advisory) |
 | `schema-google-required` | Fields Google requires for a rich result, where no other rule reports them (advisory) |
 | `schema-vocabulary-terms` | Type and property names are ones schema.org has (advisory) |
 | `schema-vocabulary-usage` | Properties are on types schema.org lists them for (advisory) |
@@ -1014,7 +1014,7 @@ the launch checklist.
 | `social-twitter-card` | twitter:card meta tag |
 | `social-og-url` | og:url meta tag |
 | `social-og-url-canonical` | og:url matches canonical |
-| `social-share-buttons` | Social share buttons present |
+| `social-share-buttons` | Social share buttons present (advisory) |
 | `social-profiles` | Social profile links present |
 
 ### E-E-A-T (16 rules) - 3% weight
@@ -1023,8 +1023,8 @@ the launch checklist.
 |------|-------------|
 | `eeat-about-page` | About page exists |
 | `eeat-affiliate-disclosure` | Affiliate links have disclosure |
-| `eeat-author-byline` | Author attribution present |
-| `eeat-author-expertise` | Author credentials/bio present |
+| `eeat-author-byline` | Author attribution present (advisory) |
+| `eeat-author-expertise` | Author credentials/bio present (advisory) |
 | `eeat-citations` | Links to authoritative sources |
 | `eeat-contact-page` | Contact page exists |
 | `eeat-content-dates` | Publication/modification dates present |
@@ -1032,7 +1032,7 @@ the launch checklist.
 | `eeat-editorial-policy` | Editorial policy page exists |
 | `eeat-physical-address` | Business address present |
 | `eeat-privacy-policy` | Privacy policy link present |
-| `eeat-terms-of-service` | Terms of service link present |
+| `eeat-terms-of-service` | Terms of service link present (advisory) |
 | `eeat-trust-signals` | Trust badges, reviews, certifications (advisory) |
 | `eeat-ymyl-detection` | YMYL content detection (advisory) |
 | `eeat-geo-meta` | Pages with local-business schema also set a geo meta tag |

@@ -7,6 +7,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { EXPLAINS, legalHubLink, namesLegalPage, pathOf } from './legal-link.js';
+import { missingLink, soughtPage } from './missing-link.js';
 import { NOT_THE_SITE, leadsToAnotherSite, linksNeedRender } from './page-elements.js';
 
 /**
@@ -23,8 +24,8 @@ const PRIVACY_PATTERNS = {
     /data\s*protection/i,
     /\bprivacy\s*(?:&|and)\s*terms\b/i,
     /^\s*data\s*privacy\b/i,
-    // "Protection and Processing of Personal Data", "Information Text Regarding Personal Data"
-    /\b(?:protection|processing|information|notice|policy|clarification)\b[^.?!]{0,30}\bpersonal\s*data\b/i,
+    // "Protection and Processing of Personal Data", "Information Text Regarding Personal Data", and where a space was left out, "Protectionof Personal Data"
+    /\b(?:protection|processing|information|notice|policy|clarification)(?:of|and|on)?\b[^.?!]{0,30}\bpersonal\s*data\b/i,
     ...everyLanguage(PRIVACY_LINK_TEXT),
   ],
   // URL path patterns
@@ -33,7 +34,7 @@ const PRIVACY_PATTERNS = {
     /\/privacy[-_]?notice/i,
     /\/legal\/privacy/i,
     /\/data[-_]?protection/i,
-    /\/(?:policy-on-the-)?protection-(?:and-processing-)?of-personal-data/i,
+    /\/(?:policy-on-the-)?protection-?(?:and-processing-)?of-personal-data/i,
     /\/datenschutz/i,
   ],
   // Common privacy policy URLs
@@ -47,6 +48,8 @@ const PRIVACY_PATTERNS = {
     'kvkk', // Turkish
     'aydinlatma-metni', // Turkish
   ],
+  // What a footer's link may say of it in any sentence: "We Care About Your Personal Data". Elsewhere it is a headline
+  footerText: [/\bpersonal\s*data\b/i, /\bkisisel\s*ver[iı]/i],
   // Words common enough to need reading in their place, see `namesLegalPage`
   words: ['privacy'],
   // The same word in Spanish, Portuguese, French and Turkish. `/privacidad-en-linea`
@@ -66,6 +69,20 @@ function namesLocalPolicy(href: string, inFooter: boolean): boolean {
     return word !== undefined && (inFooter || part.length === word.length || SAYS_POLICY.test(part));
   });
 }
+
+/** A longer text in a footer is a headline or a sentence of its own, not the name of a page */
+const MAX_FOOTER_NAME = 80;
+
+const PRIVACY = soughtPage({
+  what: 'privacy policy',
+  named: (text, href) =>
+    !TAGGED.test(href) && !EXPLAINS.test(href) && !/\/how-to-/i.test(href) &&
+    (PRIVACY_PATTERNS.linkText.some((pattern) => pattern.test(foldAccents(text))) || PRIVACY_PATTERNS.urlPaths.some((pattern) => pattern.test(foldHref(href))) ||
+      PRIVACY_PATTERNS.urls.some((url) => foldHref(href).toLowerCase().includes(url)) ||
+      PRIVACY_PATTERNS.words.some((word) => namesLegalPage(foldHref(href).toLowerCase(), word, false))),
+  near: /^(?:\p{L}+(?:['’]s)?\s+){0,2}(?<!(?:to|on|of|in|for|about)\s+)privacy(?:\s*(?:&|and|,|\/|-)\s*[\p{L}\s]+|\s+(?:policy|policies|notice|statement|cent(?:er|re)|information|beleid|verklaring|settings)(?:\s.*)?|\s*\(.*\))?$|(?<!\p{L})(?:privacy\s*(?:beleid|verklaring)|privat(?:e?sphare|livets)|data\s*(?:protection|policy|privacy)|personal\s*data|datenschutz\p{L}*|confidentialit(?:e|a|at)|privacidad|privacidade|gizlilik\p{L}*|kisisel\s*veri\p{L}*|k[ıi][sş][ıi]sel\s*ver[ıi]\p{L}*|g[ıi]zl[ıi]l[ıi]k\p{L}*|ayd[ıi]nlatma\s+\p{L}+|kvkk|gdpr|rgpd|dsgvo|adatvedel\p{L}*|integritetspolicy|kebijakan\s+privasi|mexfilik)(?!\p{L})/iu,
+  not: (text) => /(?<!\p{L})(?:applicants?|candidates?|recruit\p{L}*|aday\p{L}*|bewerber\p{L}*|sub-?processors?|guide|webinar|blog|complian(?:t|ce)|uyum\p{L}*|call\s+cent\p{L}*|cagri)(?!\p{L})/iu.test(text),
+});
 
 /**
  * Looks for a link to a privacy policy (E-E-A-T trust signal)
@@ -108,7 +125,7 @@ export const privacyPolicyRule = defineRule({
       // Check link text. A link to an article or a document may say the words in
       // passing, so there the address has to name the policy too
       const saysPolicy = inFooter || !EXPLAINS.test(foldedHref);
-      for (const pattern of PRIVACY_PATTERNS.linkText) {
+      for (const pattern of inFooter && text.length <= MAX_FOOTER_NAME ? [...PRIVACY_PATTERNS.linkText, ...PRIVACY_PATTERNS.footerText] : PRIVACY_PATTERNS.linkText) {
         if (saysPolicy && pattern.test(combinedText)) {
           const location = detectLocation($, el);
           foundLinks.push({ href, text: text.slice(0, 50), location });
@@ -183,18 +200,24 @@ export const privacyPolicyRule = defineRule({
       );
     }
 
-    // No privacy policy link found
+    const missing = missingLink(context, PRIVACY);
+    if (missing.settled) {
+      return notMeasured('eeat-privacy-policy', missing.message, undefined, 'not-applicable');
+    }
+
+    // No link with a name known for it
     return {
       ruleId: 'eeat-privacy-policy',
       status: 'warn',
       score: 50,
       message: hub
         ? `No link names a privacy policy, and the footer's "${hub.text}" page has none`
-        : 'No privacy policy link found - important for trust and legal compliance',
+        : missing.message,
       details: {
         hasPrivacyPolicy: false,
+        ...missing.details,
         ...(hub && { legalPage: hub.href }),
-        recommendation: 'Add a link to your privacy policy on every page, for example in the footer',
+        recommendation: 'Link your privacy policy from every page, for example in the footer, by a name that says what it is',
       },
     };
   },

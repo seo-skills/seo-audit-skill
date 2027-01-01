@@ -11,6 +11,7 @@ import { summaryDocument } from './audit-json.js';
 import { TODAYS_LIST, checksNotRun, interruptedLine } from '../reporters/interrupted.js';
 import { SITE_RULES } from '../audit/site-rules.js';
 import { getAllRules } from '../rules/registry.js';
+import { notMeasuredGroups } from '../reporters/not-measured.js';
 import type { StoredAuditResult } from '../types.js';
 import { getAuditDetail } from './queries.js';
 
@@ -124,6 +125,27 @@ describe('an interrupted crawl', () => {
 
   it.each(Object.keys(OUTPUTS))('%s of a completed audit says nothing of it', (name) => {
     expect(OUTPUTS[name](completed)).not.toMatch(/interrupted after|did not run|partial\b/i);
+  });
+
+  it('says for how many pages a check waits, and not that it did not apply there', () => {
+    const auditId = saveLinkedAudit(db, 'https://waits.example.com/');
+    interrupt(auditId, { ruleIds: ran });
+    const pages = 22;
+    db.getDb().prepare('UPDATE audits SET pages_audited = ? WHERE audit_id = ?').run(pages, auditId);
+    // The crawl was stopped when one page had its answer, and that page needs no contact page
+    db.getDb()
+      .prepare("UPDATE audit_rules SET rule_id = 'eeat-contact-page', pass_pages = 0, warn_pages = 0, fail_pages = 0, not_measured_pages = 1 WHERE rule_id = (SELECT MAX(rule_id) FROM audit_rules) AND audit_id = (SELECT id FROM audits WHERE audit_id = ?)")
+      .run(auditId);
+    const result = read(auditId);
+    expect(result.interrupted!.waitingRules).toEqual([{ ruleId: 'eeat-contact-page', pages: pages - 1 }]);
+    for (const [name, render] of Object.entries(OUTPUTS)) {
+      const text = render(result);
+      expect(text, name).toContain(`no answer for ${pages - 1} of ${pages} pages`);
+      expect(text, name).toContain('finish the crawl with --resume');
+    }
+    const group = notMeasuredGroups(result).find(({ checks }) => checks.some(({ ruleId }) => ruleId === 'eeat-contact-page'));
+    expect(group).toMatchObject({ reason: 'waiting', label: 'waits for the end of the crawl' });
+    expect(stopped.interrupted).not.toHaveProperty('waitingRules');
   });
 
   it('names what readers ask about first, and says when there is more', () => {

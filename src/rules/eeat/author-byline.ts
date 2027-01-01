@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import { isArticlePage, isHelpUrl, readsAsArticle } from '../content/page-kind.js';
+import { isCertainArticle } from '../content/certain-article.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { Element } from 'domhandler';
 import { canNameAuthor, LINE_MAX, showsCustomerReviews, underTitle } from './page-elements.js';
@@ -71,7 +72,7 @@ function namedBesideTitle($: CheerioAPI): string | null {
 const LISTED = 'li, td, [class*="product"], [class*="card"], [class*="teaser"], [itemtype*="Product"], [itemtype*="Book"]';
 
 /**
- * Rule: Check for author byline (E-E-A-T signal)
+ * Rule: Check for author byline (E-E-A-T signal), advisory: whether a page needs one is for its publisher to say
  *
  * Checks for:
  * - Schema.org author in JSON-LD
@@ -87,6 +88,7 @@ export const authorBylineRule = defineRule({
   description: 'Checks that articles name the person who wrote them',
   category: 'eeat',
   weight: 8,
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $ } = context;
     const signals: string[] = [];
@@ -209,8 +211,8 @@ export const authorBylineRule = defineRule({
       );
     }
 
-    if (!isArticle) {
-      return notMeasured('eeat-author-byline', 'Not an article, so it needs no byline', undefined, 'not-applicable');
+    if (!isCertainArticle($, pageUrl)) {
+      return notMeasured('eeat-author-byline', 'Nothing says for certain that this page is an article, so no byline is asked of it', undefined, 'not-applicable');
     }
 
     if (isHelpUrl(pageUrl)) {
@@ -225,7 +227,7 @@ export const authorBylineRule = defineRule({
       });
     }
 
-    return warn('eeat-author-byline', 'No author byline found', {
+    return warn('eeat-author-byline', 'The page is an article, and this check finds no author named on it', {
       signals: [],
       recommendation:
         'Add author attribution using Schema.org Person markup, meta author tag, or visible byline',

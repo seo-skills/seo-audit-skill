@@ -15,7 +15,7 @@ const PRODUCT = new Set(['Product']);
  * TechArticle in schema.org's tree, so generators write both: a reference is
  * looked up, not read, and names no writer.
  */
-const statesArticle = (types: readonly unknown[]): boolean =>
+export const statesArticle = (types: readonly unknown[]): boolean =>
   types.some((type) => typeof type === 'string' && ARTICLE.has(type)) && !types.includes('APIReference');
 
 /**
@@ -124,7 +124,7 @@ function isShortWordPressPage($: CheerioAPI): boolean {
  * A page of a Shopify shop (`/pages/stores`), not a post of its blog, which is
  * under `/blogs/`. SEO apps mark both Article.
  */
-function isShortShopifyPage($: CheerioAPI, url: string): boolean {
+export function isShortShopifyPage($: CheerioAPI, url: string): boolean {
   return URL.canParse(url) && /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/pages\/[^/]+\/?$/i.test(new URL(url).pathname) && $('[src*="/cdn/shop/"], [href*="/cdn/shop/"], [src*="cdn.shopify.com"], [href*="cdn.shopify.com"]').length > 0 && runningWords($) < PAGE_ARTICLE_WORDS;
 }
 
@@ -136,7 +136,7 @@ const CMS_PAGE = /(?:^|\s)(?:page-id-\d+|(?:page-)?node-type-(?:page|profile))(?
  * its address bears that out: `/about/masthead`, a legal text, a job ad. A long
  * page whose address says what it is about may still be an article.
  */
-function isPlainCmsPage($: CheerioAPI, url: string): boolean {
+export function isPlainCmsPage($: CheerioAPI, url: string): boolean {
   if (!CMS_PAGE.test($('body').attr('class') ?? '')) return false;
   if (runningWords($) < PAGE_ARTICLE_WORDS) return true;
   const segments = segmentsOf(url);
@@ -217,11 +217,23 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
   return isEntryOfSection(url) && !isListInSection($, url);
 }
 
+/** Whether the last part of an address names a section of posts, in which each has a page of its own: `/blog`, `/en/customer-stories` */
+export function namesSectionOfPosts(url: string): boolean {
+  try {
+    const last = segmentsOf(url).at(-1) ?? '';
+    return POSTS.test(last) || NEWS_SECTION.test(last) || STORIES.test(last);
+  } catch {
+    return false;
+  }
+}
+
 /** Folders that hold a site's posts */
 const POSTS = /^(?:blog|news|articles|posts)$/i;
 
+const STORIES = /^(?:(?:customer|success|user|client)-)?stories$|^case-stud(?:y|ies)$/i;
+
 /** Whether an address is one under `/blog/` or `/news/` that names no list. `/docs/contribute/blog/` documents a blog */
-function isEntryOfSection(url: string): boolean {
+export function isEntryOfSection(url: string): boolean {
   try {
     const segments = segmentsOf(url);
     const section = segments.findIndex((segment) => POSTS.test(segment));
@@ -238,7 +250,7 @@ function isEntryOfSection(url: string): boolean {
  * not say so (`/blog/cloud`): it states a list's type, links its own further
  * pages, or is mostly links with no sentence of its own.
  */
-function isListInSection($: CheerioAPI, url: string): boolean {
+export function isListInSection($: CheerioAPI, url: string): boolean {
   const types = topTypes($);
   if ([...LIST_PAGE_TYPES].some((type) => types.has(type)) || linksItsOwnPages($, url)) return true;
   const { links, share } = linkShare($);
@@ -261,7 +273,7 @@ function linksItsOwnPages($: CheerioAPI, url: string): boolean {
 }
 
 /** The nodes a page's JSON-LD states at the top, inside `@graph` too, not those nested in them */
-function topTypes($: CheerioAPI): Set<string> {
+export function topTypes($: CheerioAPI): Set<string> {
   const types = new Set<string>();
   for (const script of extractJsonLdScripts($)) {
     const top = Array.isArray(script) ? script : [script];
@@ -278,7 +290,7 @@ function topTypes($: CheerioAPI): Set<string> {
  * most of its entries are other pages of the site. A "ten best" article lists
  * parts of itself or other sites.
  */
-function statesOwnList($: CheerioAPI, url: string): boolean {
+export function statesOwnList($: CheerioAPI, url: string): boolean {
   if (!URL.canParse(url)) return false;
   const page = new URL(url);
   const at = (value: unknown): URL | null => (typeof value === 'string' && URL.canParse(value, url) ? new URL(value, url) : null);
@@ -402,6 +414,20 @@ const GUIDE_SECTION = /^(?:guides?|learn|resources|insights)$/i;
 /** The "Edit this page" link of documentation kept in a repository */
 const EDIT_LINK = 'a[href*="github.com/"][href*="/edit/"], a[href*="gitlab.com/"][href*="/edit/"]';
 
+/** Whether an address names a legal text, a price list, a donation form, a calendar, a profile or a tool, by the first or last word of one of its parts */
+export function namesNoArticle(url: string): boolean {
+  try {
+    const segments = segmentsOf(url);
+    return segments.some((segment) => NAMES_NO_ARTICLE.test(segment)) || CALENDAR.test(segments.at(-1) ?? '') || PROFILES.test(segments.at(-2) ?? '');
+  } catch {
+    return false;
+  }
+}
+
+/** A list of dates, and a page on a person: each has an H1, a date or a name beside it, as an article has */
+const CALENDAR = /^(?:(?:event-?)?calendar|events?|agenda|takvim|etkinlik-takvimi)$/i;
+const PROFILES = /^(?:profiles?|people|persons?|contributors?)$/i;
+
 /** An address that names a legal text, a price list, a donation form or a tool, by its first or last word */
 const NAMES_NO_ARTICLE =
   /^(?:datenschutz(?:erkl(?:ä|ae)rung)?|politique-de-confidentialit(?:é|e)|mentions-l(?:é|e)gales|pol(?:í|i)tica-de-privacida(?:d|de)|aviso-legal|informativa-(?:sulla-)?privacy|note-legali|privacy(?:beleid|verklaring)|gizlilik-politika(?:sı|si)|kullan(?:ı|i)m-ko(?:ş|s)ullar(?:ı|i))$|^(?:terms|privacy|legal|cookies?|gdpr|dpa|imprint|impressum|pricing|careers?)(?:-|$)|^(?:(?:end-user-)?licen[cs]e(?:-agreement)?|eula|donat(?:e|ions?))$|(?:^|-)(?:policy|policies|terms|agreement|pricing|handbook|calculators?|generators?|checkers?|converters?|tools?|templates?|demo)$/i;
@@ -437,7 +463,8 @@ export function readsAsArticle($: CheerioAPI, url: string): boolean {
   return isArticlePage($, url) || hasTheMakeOfAnArticle($, url);
 }
 
-const namesSection = (slug: string): boolean => slug.split(/[-_]+/).length < 3 && /^[\x00-\x7f]*$/.test(slug);
+/** A post's address says what it is about; one or two words name a section */
+export const namesSection = (slug: string): boolean => slug.split(/[-_]+/).length < 3 && /^[\x00-\x7f]*$/.test(slug);
 
 /** The part of {@link readsAsArticle} that goes by text and address alone */
 function hasTheMakeOfAnArticle($: CheerioAPI, url: string): boolean {
@@ -458,7 +485,6 @@ function hasTheMakeOfAnArticle($: CheerioAPI, url: string): boolean {
 
   if ([segments, ...translated].some((parts) => parts.slice(0, -1).some((segment) => HELP_SECTION.test(segment)))) return false;
 
-  // A post's address says what it is about; one or two words name a section
   const types = topTypes($);
   if (types.has('WebPage') || types.has('Product') || types.has('Service') || statesOwnList($, url)) return false;
   if ([segments, ...translated].some((parts) => namesSection(parts[parts.length - 1] ?? ''))) return false;

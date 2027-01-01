@@ -176,7 +176,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // Passes 12 -> 10: eeat-trust-signals and eeat-ymyl-detection became advisory
   // (neither can warn).
   // Passes 10 -> 9: eeat-disclaimers became advisory
-  eeat: [100, 9, 0, 0, 4],
+  // Passes 9 -> 7, not measured 4 -> 6: eeat-terms-of-service asks pages with a
+  // shop or accounts, eeat-editorial-policy the articles of a publication.
+  eeat: [100, 7, 0, 0, 6],
   // Passes 14 -> 13: url-http-https-duplicate became advisory (it repeats
   // security-https-redirect). No score moves.
   url: [100, 13, 0, 0, 0],
@@ -194,7 +196,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   redirect: [100, 7, 0, 0, 4],
   htmlval: [100, 11, 0, 0, 0],
   // Passes 8 -> 7: geo-noai-signals became advisory.
-  geo: [81, 7, 5, 0, 0],
+  // 81 -> 92, a warning to a pass: geo-semantic-html finds nothing missing, as
+  // the fixture is not an article.
+  geo: [92, 8, 4, 0, 0],
 };
 // 93 -> 90 with the two weights above; 90 -> 91 with the perf warning gone
 const EXPECTED_OVERALL = 91;

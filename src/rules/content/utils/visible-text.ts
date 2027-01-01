@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { oncePerDocument } from '../../../pages/page-document.js';
 import { BLOCK, UNDRAWN } from './text-extractor.js';
+import { saidByOthers, saidByReaders } from './others-words.js';
 
 /** Elements whose text is not page copy a visitor reads. */
 const SKIP = new Set(['script', 'style', 'noscript', 'textarea', 'svg', 'template', 'pre', 'code']);
@@ -15,13 +16,21 @@ const SKIP = new Set(['script', 'style', 'noscript', 'textarea', 'svg', 'templat
  * @returns One string per text node that survived the skip list: the body's
  *          own first, then each element's own, in document order
  */
-export const collectVisibleText = oncePerDocument(($: CheerioAPI): readonly string[] => {
+export const collectVisibleText = oncePerDocument(($: CheerioAPI): readonly string[] => visibleTextBeside($, new Set()));
+
+/** The same without what readers wrote and what the page quotes */
+export const collectOwnText = oncePerDocument(($: CheerioAPI): readonly string[] => visibleTextBeside($, saidByOthers($)));
+
+/** The same without what readers wrote */
+export const collectTextBesideComments = oncePerDocument(($: CheerioAPI): readonly string[] => visibleTextBeside($, saidByReaders($)));
+
+function visibleTextBeside($: CheerioAPI, others: ReadonlySet<AnyNode>): readonly string[] {
   const chunks: string[] = [];
   /** Elements in the skip list or inside one; a parent comes before its children */
   const skipped = new Set<AnyNode>();
   const cloaked = new Set<AnyNode>($(UNDRAWN).get());
   for (const el of [...$('body').get(), ...$('body *').get()] as Element[]) {
-    if (SKIP.has(el.name) || (el.parent && skipped.has(el.parent))) {
+    if (SKIP.has(el.name) || others.has(el) || (el.parent && skipped.has(el.parent))) {
       skipped.add(el);
       continue;
     }
@@ -32,13 +41,14 @@ export const collectVisibleText = oncePerDocument(($: CheerioAPI): readonly stri
     }
   }
   return chunks;
-});
+}
 
 /**
- * Tags whose content never renders as page text. A <template> renders only
+ * Tags whose content never renders as page text: what stands between `<iframe>`
+ * and `</iframe>` is for browsers without frames. A <template> renders only
  * when it is a declarative shadow root, and then without its <style>.
  */
-const NOT_RENDERED = new Set(['script', 'style', 'noscript']);
+const NOT_RENDERED = new Set(['script', 'style', 'noscript', 'iframe', 'noframes']);
 
 /**
  * Body text as a visitor reads it, whitespace collapsed.

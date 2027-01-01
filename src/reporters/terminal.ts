@@ -15,10 +15,10 @@ import { rulePriority } from '../rules/priority.js';
 import { collectIgnoredFindings, isIgnoredByConfig } from '../rules/overrides.js';
 import { coversSeveralHosts, pageLabel } from '../pages/page-label.js';
 import { coverageLine } from './coverage-line.js';
-import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
+import { PARTIAL_SCORE, WAITING_NOTE, WAITING_TITLE, interruptedLine, waitingPages } from './interrupted.js';
 import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
-import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
+import { WAITING, notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
 import { addWording, copiesIn, copiesNote, findingKey, mostCommonFirst, pagesNamingAnother, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
 import { NAMED_IMAGES, imageNames } from './image-names.js';
@@ -502,11 +502,12 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
       console.log(chalk.bold(`${categoryIssues.categoryName}`) + chalk.gray(` (${header})`));
 
       for (const issue of categoryIssues.issues) {
+        const waits = waitingPages(result, issue.ruleId);
         // Issue type indicator
         const typeLabel = issue.status === 'fail'
           ? chalk.red('(error)')
           : isNotMeasured(issue)
-            ? chalk.gray(`(not measured${issue.reason ? `: ${notMeasuredReason(issue.reason).label}` : ''})`)
+            ? chalk.gray(`(not measured${waits ? `: ${WAITING.label}` : issue.reason ? `: ${notMeasuredReason(issue.reason).label}` : ''})`)
             : chalk.yellow('(warning)');
 
         // Rule ID and name, and where the config moved it
@@ -524,7 +525,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
             : chalk.yellow('⚠');
         const everywhere = isNotMeasured(issue) ? null : siteWideKind({ ruleId: issue.ruleId, affectedPages: issue.pageCount, measuredPages: issue.checkedPages });
         const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages${issue.split ? `: ${issue.split.failed} failed, ${issue.split.warned} with a warning` : ''})${everywhere ? `, ${SITE_WIDE_LABEL[everywhere]}` : ''}` : '';
-        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(`${pageCount}${wordingNote(issue.pageCount, issue.others, issue.numbersVary)}${issue.copies ? `, ${copiesNote(issue.copies)}` : ''}`)}`);
+        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(`${pageCount}${wordingNote(issue.pageCount, issue.others, issue.numbersVary)}${issue.copies ? `, ${copiesNote(issue.copies)}` : ''}${waits ? `; ${waits} yet` : ''}`)}`);
 
         // Show affected pages
         if (issue.pages.length > 0) {
@@ -627,6 +628,14 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     console.log(chalk.bold(`DID NOT RUN${rulesAsked === null ? '' : ` (${skippedRules.length})`}`) + chalk.gray(' (the crawl was interrupted)'));
     if (result.interrupted.skippedRulesNote) console.log(chalk.gray(`  ${result.interrupted.skippedRulesNote}`));
     for (const ruleId of skippedRules) console.log(`  ${chalk.gray(ruleId)} ${displayNameFor(ruleId)}`);
+    console.log();
+  }
+
+  const waiting = result.interrupted?.waitingRules ?? [];
+  if (waiting.length > 0) {
+    console.log(chalk.bold(`${WAITING_TITLE.toUpperCase()} (${waiting.length})`));
+    console.log(chalk.gray(`  ${WAITING_NOTE}`));
+    for (const { ruleId } of waiting) console.log(`  ${chalk.gray(ruleId)} ${displayNameFor(ruleId)}: ${waitingPages(result, ruleId)}`);
     console.log();
   }
 

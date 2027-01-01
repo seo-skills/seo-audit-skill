@@ -279,11 +279,14 @@ export function bodyTextWithout($: CheerioAPI, selector: string): string {
 /** A `<template>` shows nothing until a script copies it out, unless it is a declarative shadow root */
 const isInertTemplate = (node: AnyNode): boolean => 'attribs' in node && node.name === 'template' && node.attribs.shadowrootmode === undefined;
 
+/** What stands inside is for browsers without frames */
+const isFrame = (node: AnyNode): boolean => 'name' in node && (node.name === 'iframe' || node.name === 'noframes');
+
 function textOf(roots: readonly AnyNode[], dropped: ReadonlySet<AnyNode>): string {
   const parts: string[] = [];
   const walk = (nodes: readonly AnyNode[]): void => {
     for (const node of nodes) {
-      if (dropped.has(node) || isInertTemplate(node)) continue;
+      if (dropped.has(node) || isInertTemplate(node) || isFrame(node)) continue;
       if (node.type === 'text') parts.push(node.data);
       else if ('children' in node) {
         // Two cells or list items are two words, though no space divides them

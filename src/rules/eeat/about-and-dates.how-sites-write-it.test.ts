@@ -20,7 +20,7 @@ describe('a page that says who is behind the site, under another name', () => {
 
   it.each([
     ['a plan named Team', '<a href="/pricing/team">Team</a>'],
-    ['a question about somebody else', '<a href="/kurumsal/1">Ada Lovelace Kimdir?</a>'],
+    ['a question about somebody else', '<a href="/kurumsal/1">Ada Bell Kimdir?</a>'],
   ])('is not %s', async (_, link) => {
     expect(await statusOf(aboutPageRule, linked(link))).toBe('warn');
   });
@@ -45,7 +45,9 @@ describe('a page nobody signs', () => {
     expect(await statusOf(authorBylineRule, long, url)).toBe('not-measured');
   });
 
-  it('while a long text elsewhere does', async () => {
-    expect(await statusOf(authorBylineRule, long, 'https://ornek.test/how-to-license-a-photo')).toBe('warn');
+  it('while one elsewhere does when it says that it is an article, and not for its length', async () => {
+    const said = '<head><meta property="og:type" content="article"><meta property="article:published_time" content="2026-01-02"></head><body>';
+    expect(await statusOf(authorBylineRule, long.replace('<body>', said), 'https://ornek.test/how-to-license-a-photo')).toBe('warn');
+    expect(await statusOf(authorBylineRule, long, 'https://ornek.test/how-to-license-a-photo')).toBe('not-measured');
   });
 });

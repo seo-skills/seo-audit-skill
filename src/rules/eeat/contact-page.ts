@@ -10,6 +10,8 @@ import { isVisitorUrl } from '../visitor-url.js';
 import { isDocumentationUrl } from '../content/page-kind.js';
 import { linkName } from '../a11y/visible-text.js';
 import { foldHref } from './fold-accents.js';
+import { asksForSupport, isAskingLink, leadsToHelpCenter } from './help-link.js';
+import { missingLink, soughtPage } from './missing-link.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /** What a contact page is called, and nothing else on a site */
@@ -106,6 +108,14 @@ const isContactAddress = (href: string): boolean => {
   return CONTACT_PATTERNS.urlPaths.some((pattern) => pattern.test(path));
 };
 
+const CONTACT = soughtPage({
+  what: 'contact page',
+  named: (text, href) => (namesContact(text, CONTACT_NAMES) || isContactAddress(href)) && !asksForSupport(text, href),
+  near: /(?<!\p{L})(?:contact(?:s|[-\s]?us)?|kontakt\p{L}*|contatt\p{L}|contato|contacto|contactez|kapcsolat|[ıi]let[ıi]s[ıi]m\p{L}*|b[ıi]ze\s+(?:ulas|yaz)\p{L}*|get\s+in\s+touch|reach\s+us|customer\s+(?:care|service|support))(?!\p{L})|^(?:(?:get|online|technical|product|buscar|teknik|musteri)\s*)?(?:help|support|helpdesk|destek|yard[ıi]m|hilfe|aide|ayuda|ajuda|soporte|suporte|assistenza)(?:\s*(?:cent(?:er|re)|desk|hub|portal|page|plans?|merkez[ıi]|ve|and|&)(?:\s+\p{L}+)?)?$/iu,
+  // A faculty of communication, a tool that helps, and a link that asks for money
+  not: (text, href) => asksForSupport(text, href) || /(?<!\p{L})(?:fakult\p{L}*|faculty|bolum\p{L}*|lens(?:es)?|helper|hack\p{L}*|yatırım\p{L}*|sosyal)(?!\p{L})/iu.test(text),
+});
+
 /**
  * Looks for a contact page that offers more than one way to get in touch
  *
@@ -133,7 +143,9 @@ export const contactPageRule = defineRule({
       // The contact page of a partner or an app's maker does not reach the owner of this site
       if (leadsToAnotherSite(context, href)) return;
 
-      if (namesContact(text) || namesContact($(el).text().replace(/\s+/g, ' ').trim()) || isContactAddress(href)) {
+      if (namesContact(text) || namesContact($(el).text().replace(/\s+/g, ' ').trim()) || isContactAddress(href) || leadsToHelpCenter(context, text, href)) {
+        // "Support" beside "Support our newsroom", with the same address, takes donations
+        if (isAskingLink(context, text, href, namesContact(text, CONTACT_NAMES))) return;
         foundLinks.push({ href, text: text.slice(0, 50) || 'Contact', location: detectLocation($, el) });
       }
     });
@@ -275,14 +287,20 @@ export const contactPageRule = defineRule({
       return notMeasured('eeat-contact-page', "Not judged: a visitor's own page, such as a sign-in or a basket, is kept to its form", { hasContactPage: false, contactMethods: foundMethods }, 'not-applicable');
     }
 
+    const missing = missingLink(context, CONTACT);
+    if (missing.settled) {
+      return notMeasured('eeat-contact-page', missing.message, undefined, 'not-applicable');
+    }
+
     if (methodCount === 1) {
       return {
         ruleId: 'eeat-contact-page',
         status: 'warn',
         score: 50,
-        message: `Only 1 contact method found (${foundMethods[0]}) - add more for better trust signals`,
+        message: `${missing.message}. The one way found to reach you here is ${foundMethods[0]}`,
         details: {
           hasContactPage: false,
+          ...missing.details,
           contactMethods: foundMethods,
           recommendation: 'Link your contact page from this page; if the site has none, add one with multiple ways to reach you: email, phone, form, and/or physical address',
         },
@@ -293,9 +311,10 @@ export const contactPageRule = defineRule({
       ruleId: 'eeat-contact-page',
       status: 'warn',
       score: 50,
-      message: 'This page links no contact page and shows no contact method - important for trust',
+      message: `${missing.message}. No other way to reach you was found here`,
       details: {
         hasContactPage: false,
+        ...missing.details,
         contactMethods: [],
         recommendation: 'Link your contact page from this page; if the site has none, add one with multiple ways to reach you: email, phone, contact form, and physical address',
       },

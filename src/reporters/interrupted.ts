@@ -41,6 +41,16 @@ export function checksNotRun({ rulesAsked, rulesRan, skippedRules }: Interrupted
   return `${count(skippedRules.length)} of ${count(rulesAsked)} checks did not run${named ? ` (${named}${covered ? '' : ' and others'})` : ''}`;
 }
 
+/** Over the checks that answered for a part of the pages */
+export const WAITING_TITLE = 'Waited for the end of the crawl';
+export const WAITING_NOTE = 'On some pages these checks need what the whole crawl knows, and the crawl was interrupted before that. They have no answer for those pages yet; finish the crawl with --resume to get it.';
+
+/** "no answer for 20 of 22 pages" for a check that waited, or null */
+export function waitingPages({ interrupted }: Pick<StoredAuditResult, 'interrupted'>, ruleId: string): string | null {
+  const waiting = interrupted?.waitingRules?.find((rule) => rule.ruleId === ruleId);
+  return waiting ? `no answer for ${count(waiting.pages)} of ${count(interrupted!.pages)} ${interrupted!.pages === 1 ? 'page' : 'pages'}` : null;
+}
+
 /** What the score of such a crawl is worth, in the words every report uses */
 export const PARTIAL_SCORE = 'The score covers the pages and checks that were done, not the whole site.';
 

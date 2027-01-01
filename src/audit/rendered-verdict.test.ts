@@ -29,7 +29,10 @@ async function audit(ruleId: string, served: string, rendered?: string, headers:
       if (id === ruleId) found = result;
     },
   });
-  await runner.runCategories(context, { kind: 'page', left: new Set(), onComputed: () => {} });
+  // A rule that asks the crawl for the link it misses answers in the second phase
+  const left = new Set<string>();
+  await runner.runCategories(context, { kind: 'page', left, onComputed: () => {} });
+  if (!found) await runner.runCategories(context, { kind: 'site', left });
   return found!;
 }
 
@@ -94,7 +97,7 @@ describe('a render that proves nothing', () => {
 
   it('is one where only the cookie dialog holds the link', async () => {
     const dialog = `<div id="cookie-banner"><p>We use cookies.</p>${PRIVACY}</div>`;
-    expect(await privacy(page(TEXT + dialog))).toMatchObject({ status: 'warn', message: expect.stringMatching(/^No privacy policy/) });
+    expect(await privacy(page(TEXT + dialog))).toMatchObject({ status: 'warn', message: expect.stringMatching(/^No link on this page has a name this check knows for a privacy policy/) });
     expect((await privacy(page(TEXT + dialog + FOOTER))).status).toBe('pass');
   });
 

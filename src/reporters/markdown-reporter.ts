@@ -14,7 +14,7 @@ import { NAMED_IMAGES, imageNames } from './image-names.js';
 import { ADVICE_FIELDS } from './own-advice.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
-import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
+import { PARTIAL_SCORE, WAITING_NOTE, WAITING_TITLE, interruptedLine, waitingPages } from './interrupted.js';
 import { brokenExternalSection, unverifiedExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups } from './not-measured.js';
@@ -440,6 +440,13 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('## Did not run', '', 'The crawl was interrupted before these checks, which need the whole site.', '');
     if (result.interrupted.skippedRulesNote) lines.push(result.interrupted.skippedRulesNote, '');
     for (const ruleId of result.interrupted.skippedRules) lines.push(`- ${codeSpan(ruleId)}`);
+    lines.push('');
+  }
+
+  const waiting = result.interrupted?.waitingRules ?? [];
+  if (waiting.length > 0) {
+    lines.push(`## ${WAITING_TITLE}`, '', WAITING_NOTE, '');
+    for (const { ruleId } of waiting) lines.push(`- ${codeSpan(ruleId)}: ${waitingPages(result, ruleId)}`);
     lines.push('');
   }
 

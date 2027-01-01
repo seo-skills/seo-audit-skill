@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
 import { disclaimersRule } from './disclaimers.js';
 
-const page = (title: string, text: string, lang = 'en'): string => `<html lang="${lang}"><head><title>${title}</title></head><body><main><h1>${title}</h1><p>${text}</p></main></body></html>`;
+/** A page that says it is a medical one; `type` tells otherwise */
+const page = (title: string, text: string, lang = 'en', type = 'MedicalWebPage'): string => `<html lang="${lang}"><head><title>${title}</title><script type="application/ld+json">{"@type":"${type}"}</script></head><body><main><h1>${title}</h1><p>${text}</p></main></body></html>`;
 const status = async (html: string, path = '/blog/a-post'): Promise<string> => (await disclaimersRule.run(createTestContext(html, { url: `https://example.com${path}` }))).status;
 const ADVICE = 'The treatment eases symptoms. Ask for a diagnosis before a therapy, and tell the doctor of other medications.';
 
 describe('eeat-disclaimers', () => {
   it('asks advice for a disclaimer, and knows one in other languages', async () => {
     expect(await status(page('Diabetes treatment', ADVICE))).toBe('warn');
+    expect(await status(page('Diabetes treatment', ADVICE, 'en', 'Article'))).toBe('not-measured');
     for (const said of ['Bu içerik tavsiye niteliği taşımamaktadır.', 'Bu yazı reçete niteliği taşımaz.', 'Dieser Text ersetzt keine ärztliche Beratung.', 'Ce contenu ne remplace pas un avis médical.', 'Este contenido no sustituye el consejo médico.']) {
       expect(await status(page('Diabetes treatment', `${ADVICE} ${said}`)), said).toBe('pass');
     }

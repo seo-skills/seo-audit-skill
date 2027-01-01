@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import type { AuditResult } from '../../src/types.js';
 import { TODAYS_LIST } from '../../src/reporters/interrupted.js';
-import { DidNotRun, DidNotRunList } from './ReportNotes.js';
+import { DidNotRun, DidNotRunList, WaitingChecks, WaitingList } from './ReportNotes.js';
 import { ScorePanel } from './ScorePanel.js';
 
 const RESULT: AuditResult = { url: 'https://example.com/', overallScore: 93, categoryResults: [], timestamp: '2026-12-29T00:00:00Z', crawledPages: 90 };
@@ -37,6 +37,14 @@ describe('an interrupted crawl in the app', () => {
     expect(list(OLD)).toContain('External Links Valid');
     expect(row(RESULT)).toBe('');
     expect(panel(OLD)).toContain('>The checks that need the whole site did not run (broken links, sitemap); how many is not recorded.<');
+  });
+
+  it('names the checks that wait for the rest of the crawl, with their pages', () => {
+    const row = (result: AuditResult) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(WaitingChecks, { result, names: NAMES })));
+    const waits: AuditResult = { ...RESULT, interrupted: { ...STOPPED.interrupted!, waitingRules: [{ ruleId: 'eeat-contact-page', pages: 20 }] } };
+    expect(row(waits)).toContain('1 check has no answer for some pages yet');
+    expect(renderToStaticMarkup(createElement(WaitingList, { result: waits, names: { 'eeat-contact-page': { name: 'Contact Page' } } }))).toContain('Contact Page: no answer for 20 of 90 pages');
+    expect(row(STOPPED)).toBe('');
   });
 
   it('lists the checks by name, or by id when the build does not know them', () => {

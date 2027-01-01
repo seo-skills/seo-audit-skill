@@ -10,6 +10,7 @@ import type { AuditResult, NotMeasuredReason } from '../../src/types.js';
 import { advisoryCount, notMeasuredByReason, reasonInfo } from '../lib/audit-state.js';
 import { formatRuleIdAsName } from '../lib/format.js';
 import { checkState, checksOf } from '../lib/checks.js';
+import { WAITING_NOTE, WAITING_TITLE, waitingPages } from '../../src/reporters/interrupted.js';
 import { ClosedRow } from './charts/index.js';
 import { named } from './ProjectSettings.js';
 import { StatusShape } from './Status.js';
@@ -76,6 +77,31 @@ export function DidNotRun({ result, names }: { result: AuditResult; names: Names
     <ClosedRow id="did-not-run" title="Did not run" answer={`The crawl was interrupted before ${countKnown(result) ? times(skipped.length, 'check', 'checks') : 'the checks that need the whole site'}`}>
       <DidNotRunList result={result} names={names} />
     </ClosedRow>
+  );
+}
+
+/** The checks that answered for a part of an interrupted crawl's pages; nothing when there are none */
+export function WaitingChecks({ result, names }: { result: AuditResult; names: Names }) {
+  const waiting = result.interrupted?.waitingRules ?? [];
+  if (waiting.length === 0) return null;
+  return (
+    <ClosedRow id="waiting" title={WAITING_TITLE} answer={`${times(waiting.length, 'check has', 'checks have')} no answer for some pages yet`}>
+      <WaitingList result={result} names={names} />
+    </ClosedRow>
+  );
+}
+
+/** Each of them, with the pages it has no answer for */
+export function WaitingList({ result, names }: { result: AuditResult; names: Names }) {
+  return (
+    <>
+      <p className="mb-3 text-[13px] text-[var(--color-text-secondary)] max-w-[72ch]">{WAITING_NOTE}</p>
+      <ul className="text-[13px]">
+        {(result.interrupted?.waitingRules ?? []).map(({ ruleId }) => (
+          <li key={ruleId} className="py-0.5" title={ruleId}>{`${names[ruleId]?.name ?? ruleId}: ${waitingPages(result, ruleId)}`}</li>
+        ))}
+      </ul>
+    </>
   );
 }
 

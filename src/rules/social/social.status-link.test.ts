@@ -3,7 +3,7 @@ import { createTestContext } from '../../testing/test-context.js';
 import { shareButtonsRule } from './share-buttons.js';
 import { socialProfilesRule } from './social-profiles.js';
 
-const page = (href: string) => createTestContext(`<html><body><article><h1>T</h1><a href="${href}">X</a></article></body></html>`, { url: 'https://example.com/blog/post' });
+const page = (href: string) => createTestContext(`<html><head><script type="application/ld+json">{"@type":"BlogPosting","headline":"A post"}</script></head><body><article><h1>T</h1><a href="${href}">X</a></article></body></html>`, { url: 'https://example.com/blog/post' });
 
 describe('twitter.com/home?status=', () => {
   const link = 'https://twitter.com/home?status=https://example.com/blog/post';
